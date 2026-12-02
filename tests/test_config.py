@@ -1,5 +1,7 @@
 """Tests for tx2assets.config."""
 
+import os
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -9,9 +11,9 @@ from tx2assets.schema import AssetType
 
 
 @pytest.fixture(autouse=True)
-def _clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
+def _clean_env(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     """Isolate tests from ambient API keys or TX2ASSETS_* env vars."""
-    for key in (
+    keys = (
         "ANTHROPIC_API_KEY",
         "GEMINI_API_KEY",
         "SEARCH_API_KEY",
@@ -27,8 +29,12 @@ def _clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
         "TX2ASSETS_LLM_MAX_RETRIES",
         "TX2ASSETS_SEGMENTATION_MODE",
         "TX2ASSETS_MIN_SEGMENT_CHARS",
-    ):
+    )
+    for key in keys:
         monkeypatch.delenv(key, raising=False)
+    yield
+    for key in keys:
+        os.environ.pop(key, None)
 
 
 def test_defaults_applied_for_empty_yaml(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
