@@ -38,6 +38,9 @@ select = ["E", "F", "I", "UP", "B"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = [
+    "live: marks tests that call the live Gemini API (skipped without GEMINI_API_KEY)",
+]
 
 [tool.coverage.run]
 source = ["tx2assets"]
