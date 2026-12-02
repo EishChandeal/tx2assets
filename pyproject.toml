@@ -9,6 +9,7 @@ description = "Turn video transcripts into structured asset manifests and per-se
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
+    "google-genai>=1.0",
     "pydantic>=2.0,<3.0",
     "pyyaml>=6.0",
     "python-dotenv>=1.0",
