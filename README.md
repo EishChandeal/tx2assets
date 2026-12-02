@@ -2,28 +2,40 @@
 
 Turn video transcripts into structured asset manifests and per-segment media folders.
 
-> **Status:** Phase 0 (Foundation & Setup) complete (`v0.1.0-phase0`). Phases 1–7 pending.
+> **Status:** Phase 1 complete, Phases 2 to 7 pending.
 
 ---
 
 ## Pipeline Overview
 
-`tx2assets` takes a raw video transcript, splits it into sequential segments (`t_01`, `t_02`, ...), extracts named entities and visual intent with an LLM, generates targeted search queries, finds and downloads relevant media assets (images, video, audio, and reference articles), and writes a validated `manifest.json` (`schema_version: "1.0"`) alongside per-segment asset directories so a downstream video-assembly agent can assemble the final cut.
+`tx2assets` takes a raw video transcript, splits it into sequential segments (`t_01`, `t_02`, ...), extracts named entities and visual intent with the Google Gemini API, generates targeted search queries, finds and downloads relevant media assets (images, video, audio, and reference articles), and writes a validated `manifest.json` (`schema_version: "1.0"`) alongside per-segment asset directories so a downstream video-assembly agent can assemble the final cut.
 
 ## Project Structure
 
 ```text
 tx2assets/
-├── .github/workflows/ci.yml      # GitHub Actions (Python 3.11 & 3.12 lint + tests)
+├── .github/workflows/ci.yml      # GitHub Actions (Python 3.11 & 3.12 lint + offline tests)
 ├── config/config.example.yaml    # Sample YAML configuration
-├── fixtures/transcripts/         # Sample transcripts (short, medium, long)
+├── fixtures/
+│   ├── golden/short.expected.json
+│   └── transcripts/              # Sample transcripts (short, medium, long)
+├── scripts/
+│   ├── eval_extraction.py        # Recall/precision check against golden labels
+│   └── check_determinism.py      # 3-run Jaccard entity overlap check
 ├── src/tx2assets/
 │   ├── __init__.py               # Package version
 │   ├── schema.py                 # Pydantic v2 manifest models (v1.0) & atomic save/load
 │   ├── config.py                 # YAML + .env/environment config loader
+│   ├── segmenter.py              # Paragraph & sentence transcript segmenter
+│   ├── prompts.py                # System prompt + delimited user prompt builder
+│   ├── extract.py                # Segmented batch extraction & manifest writer
 │   ├── logging_setup.py          # Console + rotating file logger
-│   └── cli.py                    # argparse CLI entrypoint
-├── tests/                        # Unit, round-trip, CLI, and fixture tests
+│   ├── cli.py                    # argparse CLI entrypoint
+│   └── llm/
+│       ├── base.py               # LLMClient protocol, extraction schemas, errors
+│       ├── gemini.py             # Google Gemini client (google-genai) with retries
+│       └── fake.py               # Deterministic FakeLLMClient for tests
+├── tests/                        # Unit, mocked, CLI, fixture, and @pytest.mark.live tests
 ├── run.py                        # Thin wrapper calling tx2assets.cli.main
 ├── .env.example                  # Sample environment variables (API keys)
 └── pyproject.toml                # Project metadata, dependencies, ruff & pytest config
@@ -53,14 +65,29 @@ Requires **Python 3.11+**.
    pip install -e ".[dev]"
    ```
 
-3. **Copy the configuration and environment templates**
+3. **Create a Gemini API key and configure `.env`**
 
-   ```bash
-   cp config/config.example.yaml config/config.yaml
-   cp .env.example .env
-   ```
+   - Open [Google AI Studio](https://aistudio.google.com/app/apikey) and generate an API key.
+   - Copy the templates:
 
-   Update `config/config.yaml` with your output `root_dir` and limits, and place API keys in `.env` when later pipeline stages require them.
+     ```bash
+     cp config/config.example.yaml config/config.yaml
+     cp .env.example .env
+     ```
+
+   - Put your key in `.env`:
+
+     ```dotenv
+     GEMINI_API_KEY=your-key-here
+     ```
+
+   - **Privacy & billing note:** On the Gemini API **free tier**, prompts and outputs may be used by Google to improve its products—avoid sending sensitive or confidential transcripts on the free tier. Enable Cloud billing in Google AI Studio if you need paid-tier data-handling terms.
+
+4. **Configure YAML settings (Windows path note)**
+
+   - Update `config/config.yaml` with your preferred `root_dir`, `segmentation_mode`, and `llm_model`.
+   - **Windows users:** Always use forward slashes in YAML paths (for example `root_dir: D:/video_projects` instead of `"D:\video_projects"`), because backslashes inside double-quoted YAML strings trigger escape-sequence errors.
+   - API keys are read **only** from `.env` or environment variables (putting any API key in YAML raises `ConfigError`).
 
 ## Configuration
 
@@ -68,16 +95,28 @@ Requires **Python 3.11+**.
 | :--- | :--- | :--- | :--- |
 | `root_dir` | `./projects` | YAML / `TX2ASSETS_ROOT_DIR` / `--root` | Primary output directory (supports `~` and spaces) |
 | `project_name` | `default` | YAML / `TX2ASSETS_PROJECT_NAME` / `--project` | Project folder name under `root_dir` |
-| `max_assets_per_segment` | `6` | YAML / `TX2ASSETS_MAX_ASSETS_PER_SEGMENT` | Maximum assets collected per segment |
+| `segmentation_mode` | `paragraph` | YAML / `TX2ASSETS_SEGMENTATION_MODE` / `--segmentation` | `paragraph` or `sentence` splitting |
+| `min_segment_chars` | `20` | YAML / `TX2ASSETS_MIN_SEGMENT_CHARS` | Minimum segment length before merging adjacent fragment |
+| `llm_model` | `gemini-3.8-flash` | YAML / `TX2ASSETS_LLM_MODEL` | Gemini model ID (verified 2026-12-03 on ai.google.dev) |
+| `llm_batch_size` | `5` | YAML / `TX2ASSETS_LLM_BATCH_SIZE` | Segments per Gemini API request |
+| `llm_max_retries` | `4` | YAML / `TX2ASSETS_LLM_MAX_RETRIES` | Retry attempts for 429 / 5xx / malformed JSON |
+| `max_assets_per_segment` | `6` | YAML / `TX2ASSETS_MAX_ASSETS_PER_SEGMENT` | Maximum assets collected per segment (Phase 3+) |
 | `allowed_asset_types` | All (`image`, `video`, `audio`, `article`, `other`) | YAML / `TX2ASSETS_ALLOWED_ASSET_TYPES` | Allowed asset media categories |
 | `max_file_size_mb` | `200` | YAML / `TX2ASSETS_MAX_FILE_SIZE_MB` | Maximum single download size in MB |
 | `request_timeout_s` | `30` | YAML / `TX2ASSETS_REQUEST_TIMEOUT_S` | Network request timeout in seconds |
-| `ANTHROPIC_API_KEY`, `SEARCH_API_KEY`, `YOUTUBE_API_KEY` | `None` | `.env` / environment only | API keys (rejected if placed in YAML) |
+| `GEMINI_API_KEY` | `None` | `.env` / environment only | Required for live extraction (`--dry-run` works without it) |
 
 ## Usage
 
 ```bash
+# Standard Phase 1 extraction (requires GEMINI_API_KEY)
 python run.py fixtures/transcripts/short.txt --root ./projects --project demo
+
+# Dry run: segment only, write manifest with empty entities, no API calls or logs/ dir
+python run.py fixtures/transcripts/short.txt --root ./projects --project demo --dry-run
+
+# Sentence-level segmentation with a custom Windows forward-slash root
+python run.py fixtures/transcripts/medium.txt --root D:/video_projects --project eth --segmentation sentence
 ```
 
 | Option | Description |
@@ -86,19 +125,70 @@ python run.py fixtures/transcripts/short.txt --root ./projects --project demo
 | `--root PATH` | Override `root_dir` from configuration |
 | `--project NAME` | Override `project_name` from configuration |
 | `--config PATH` | Path to YAML configuration file (defaults to `config/config.yaml` if present) |
+| `--stage {extract}` | Pipeline stage to execute (default: `extract`) |
+| `--segmentation {paragraph,sentence}` | Override segmentation mode |
 | `--verbose`, `-v` | Enable debug-level console logging |
-| `--dry-run` | Validate configuration and transcript path without creating log/output directories |
+| `--dry-run` | Segment transcript and write manifest without calling the LLM or creating `logs/` |
 | `--version` | Show package version and exit |
+
+## Manifest Structure
+
+Phase 1 writes `{root_dir}/{project_name}/manifest.json` (`schema_version: "1.0"`). Non-skipped segments get a POSIX-formatted `asset_location` path (`{root}/{project}/{id}`); no segment folders are created yet.
+
+```json
+{
+  "schema_version": "1.0",
+  "project": "demo",
+  "root": "D:/video_projects",
+  "segments": [
+    {
+      "id": "t_01",
+      "text": "On January 23, 1960, Jacques Piccard dove off the coast of Guam.",
+      "skip": false,
+      "entities": {
+        "people": ["Jacques Piccard"],
+        "places": ["Guam"],
+        "dates": ["January 23, 1960"],
+        "events": [],
+        "organizations": [],
+        "concepts": []
+      },
+      "visual_intent": ["archival photo", "map"],
+      "queries": [],
+      "asset_location": "D:/video_projects/demo/t_01",
+      "assets": [],
+      "unscraped": [],
+      "rejected": []
+    }
+  ]
+}
+```
+
+## Evaluation & Determinism Scripts
+
+With `GEMINI_API_KEY` set in `.env`:
+
+```bash
+# Compare extraction on short.txt against fixtures/golden/short.expected.json (target >= 85% recall)
+python scripts/eval_extraction.py
+
+# Run extraction 3 times and measure per-segment Jaccard entity overlap (threshold 0.8)
+python scripts/check_determinism.py
+```
 
 ## Development
 
 ```bash
 ruff check .
 ruff format --check .
-pytest --cov --cov-report=term-missing
+pytest -m "not live" --cov --cov-report=term-missing
+
+# Optional live API smoke test (requires GEMINI_API_KEY)
+pytest -m live
 ```
 
 ## Project Status
 
-- **Phase 0 — Foundation & Setup:** Complete (packaging, v1.0 manifest schema with atomic save/load, YAML + `.env` config loader, rotating file + console logging, CLI skeleton, sample transcript fixtures, test suite, and GitHub Actions CI).
-- **Phases 1–7:** Pending (transcript segmentation, entity extraction, query generation, search, downloading, ranking, and assembly handoff).
+- **Phase 0 — Foundation & Setup:** Complete.
+- **Phase 1 — Segmentation & Entity Extraction:** Complete (paragraph/sentence segmenter, Gemini structured extraction with retries, `FakeLLMClient`, CLI extraction + `--dry-run`, golden labels, and eval/determinism scripts).
+- **Phases 2–7:** Pending (query generation, search providers, downloading, ranking, segment folder creation, and assembly handoff).
