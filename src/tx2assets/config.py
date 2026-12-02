@@ -69,7 +69,7 @@ def _normalize_and_validate_root(raw_root: str | Path) -> Path:
 class AppConfig(BaseModel):
     """Validated runtime configuration for tx2assets."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", validate_default=True)
 
     root_dir: Path = Field(default_factory=lambda: Path("./projects"))
     project_name: str = "default"
