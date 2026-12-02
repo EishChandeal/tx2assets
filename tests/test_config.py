@@ -1,18 +1,21 @@
 """Tests for tx2assets.config."""
 
+import os
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 
-from tx2assets.config import ConfigError, load_config
+from tx2assets.config import ConfigError, SegmentationMode, load_config, redact_secret
 from tx2assets.schema import AssetType
 
 
 @pytest.fixture(autouse=True)
-def _clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
+def _clean_env(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     """Isolate tests from ambient API keys or TX2ASSETS_* env vars."""
-    for key in (
+    keys = (
         "ANTHROPIC_API_KEY",
+        "GEMINI_API_KEY",
         "SEARCH_API_KEY",
         "YOUTUBE_API_KEY",
         "TX2ASSETS_ROOT_DIR",
@@ -21,8 +24,17 @@ def _clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
         "TX2ASSETS_ALLOWED_ASSET_TYPES",
         "TX2ASSETS_MAX_FILE_SIZE_MB",
         "TX2ASSETS_REQUEST_TIMEOUT_S",
-    ):
+        "TX2ASSETS_LLM_MODEL",
+        "TX2ASSETS_LLM_BATCH_SIZE",
+        "TX2ASSETS_LLM_MAX_RETRIES",
+        "TX2ASSETS_SEGMENTATION_MODE",
+        "TX2ASSETS_MIN_SEGMENT_CHARS",
+    )
+    for key in keys:
         monkeypatch.delenv(key, raising=False)
+    yield
+    for key in keys:
+        os.environ.pop(key, None)
 
 
 def test_defaults_applied_for_empty_yaml(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -38,7 +50,13 @@ def test_defaults_applied_for_empty_yaml(tmp_path: Path, monkeypatch: pytest.Mon
     assert cfg.allowed_asset_types == list(AssetType)
     assert cfg.max_file_size_mb == 200
     assert cfg.request_timeout_s == 30
+    assert cfg.llm_model == "gemini-3.8-flash"
+    assert cfg.llm_batch_size == 5
+    assert cfg.llm_max_retries == 4
+    assert cfg.segmentation_mode == SegmentationMode.PARAGRAPH
+    assert cfg.min_segment_chars == 20
     assert cfg.anthropic_api_key is None
+    assert cfg.gemini_api_key is None
     assert cfg.search_api_key is None
     assert cfg.youtube_api_key is None
     assert cfg.project_dir == cfg.root_dir / "default"
@@ -53,13 +71,23 @@ def test_custom_root_override_wins_over_yaml_and_env(
     cli_root = tmp_path / "from_cli"
 
     cfg_file = tmp_path / "config.yaml"
-    cfg_file.write_text(f"root_dir: {yaml_root}\nproject_name: alpha\n", encoding="utf-8")
+    cfg_file.write_text(
+        f"root_dir: '{yaml_root}'\nproject_name: alpha\nsegmentation_mode: paragraph\n",
+        encoding="utf-8",
+    )
     monkeypatch.setenv("TX2ASSETS_ROOT_DIR", str(env_root))
+    monkeypatch.setenv("TX2ASSETS_SEGMENTATION_MODE", "paragraph")
 
-    cfg = load_config(cfg_file, root_dir_override=cli_root, project_name_override="beta")
+    cfg = load_config(
+        cfg_file,
+        root_dir_override=cli_root,
+        project_name_override="beta",
+        segmentation_mode_override="sentence",
+    )
 
     assert cfg.root_dir == cli_root.resolve()
     assert cfg.project_name == "beta"
+    assert cfg.segmentation_mode == SegmentationMode.SENTENCE
 
 
 def test_missing_config_file_raises(tmp_path: Path) -> None:
@@ -98,6 +126,11 @@ def test_non_mapping_yaml_raises(tmp_path: Path) -> None:
         "unknown_setting: 42\n",
         "project_name: 'bad/name'\n",
         "project_name: '   '\n",
+        "llm_model: '   '\n",
+        "llm_batch_size: 0\n",
+        "llm_max_retries: -1\n",
+        "segmentation_mode: word\n",
+        "min_segment_chars: 0\n",
     ],
 )
 def test_wrong_types_or_invalid_values_raise(tmp_path: Path, yaml_content: str) -> None:
@@ -138,6 +171,8 @@ def test_tilde_expansion(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
     [
         "anthropic_api_key",
         "ANTHROPIC_API_KEY",
+        "gemini_api_key",
+        "GEMINI_API_KEY",
         "search_api_key",
         "youtube_api_key",
     ],
@@ -150,7 +185,7 @@ def test_api_keys_never_read_from_yaml(tmp_path: Path, yaml_key: str) -> None:
         load_config(cfg_file)
 
 
-def test_env_and_dotenv_populate_api_keys_and_overrides(
+def test_env_and_dotenv_populate_api_keys_and_llm_overrides(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     env_file = tmp_path / ".env"
@@ -158,8 +193,14 @@ def test_env_and_dotenv_populate_api_keys_and_overrides(
         "\n".join(
             [
                 "ANTHROPIC_API_KEY=from-dotenv-anthropic",
+                "GEMINI_API_KEY=fake-gemini-key-123",
                 "SEARCH_API_KEY=from-dotenv-search",
                 "TX2ASSETS_ALLOWED_ASSET_TYPES=image,video",
+                "TX2ASSETS_LLM_MODEL=gemini-3.5-flash-lite",
+                "TX2ASSETS_LLM_BATCH_SIZE=8",
+                "TX2ASSETS_LLM_MAX_RETRIES=2",
+                "TX2ASSETS_SEGMENTATION_MODE=sentence",
+                "TX2ASSETS_MIN_SEGMENT_CHARS=35",
             ]
         ),
         encoding="utf-8",
@@ -167,14 +208,39 @@ def test_env_and_dotenv_populate_api_keys_and_overrides(
     monkeypatch.setenv("YOUTUBE_API_KEY", "from-process-env")
 
     cfg_file = tmp_path / "config.yaml"
-    cfg_file.write_text(f"root_dir: {tmp_path}\n", encoding="utf-8")
+    cfg_file.write_text(f"root_dir: '{tmp_path}'\n", encoding="utf-8")
 
     cfg = load_config(cfg_file, env_file=env_file)
 
     assert cfg.anthropic_api_key == "from-dotenv-anthropic"
+    assert cfg.gemini_api_key == "fake-gemini-key-123"
     assert cfg.search_api_key == "from-dotenv-search"
     assert cfg.youtube_api_key == "from-process-env"
     assert cfg.allowed_asset_types == [AssetType.IMAGE, AssetType.VIDEO]
+    assert cfg.llm_model == "gemini-3.5-flash-lite"
+    assert cfg.llm_batch_size == 8
+    assert cfg.llm_max_retries == 2
+    assert cfg.segmentation_mode == SegmentationMode.SENTENCE
+    assert cfg.min_segment_chars == 35
+    assert "fake-gemini-key-123" not in repr(cfg)
+
+
+def test_require_gemini_api_key_only_errors_when_requested(tmp_path: Path) -> None:
+    cfg = load_config(root_dir_override=tmp_path)
+    assert cfg.gemini_api_key is None
+
+    with pytest.raises(ConfigError, match="GEMINI_API_KEY is required"):
+        cfg.require_gemini_api_key()
+
+    cfg_with_key = cfg.model_copy(update={"gemini_api_key": "fake-key-value"})
+    assert cfg_with_key.require_gemini_api_key() == "fake-key-value"
+
+
+def test_redact_secret_masks_tokens() -> None:
+    assert redact_secret("Error with secret-123 in payload", "secret-123") == (
+        "Error with [REDACTED] in payload"
+    )
+    assert redact_secret("No secret here", None) == "No secret here"
 
 
 def test_invalid_or_unwritable_root_path_raises(

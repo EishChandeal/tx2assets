@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import tempfile
+from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
@@ -14,8 +15,10 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from tx2assets.schema import AssetType
 
 DEFAULT_CONFIG_PATH = Path("config/config.yaml")
+DEFAULT_LLM_MODEL = "gemini-3.8-flash"
 API_KEY_ENV_MAP: dict[str, str] = {
     "anthropic_api_key": "ANTHROPIC_API_KEY",
+    "gemini_api_key": "GEMINI_API_KEY",
     "search_api_key": "SEARCH_API_KEY",
     "youtube_api_key": "YOUTUBE_API_KEY",
 }
@@ -26,11 +29,30 @@ ENV_OVERRIDE_FIELDS: tuple[str, ...] = (
     "allowed_asset_types",
     "max_file_size_mb",
     "request_timeout_s",
+    "llm_model",
+    "llm_batch_size",
+    "llm_max_retries",
+    "segmentation_mode",
+    "min_segment_chars",
 )
 
 
 class ConfigError(Exception):
     """Raised when configuration loading or validation fails."""
+
+
+class SegmentationMode(StrEnum):
+    """Supported transcript segmentation modes."""
+
+    PARAGRAPH = "paragraph"
+    SENTENCE = "sentence"
+
+
+def redact_secret(text: str, secret: str | None) -> str:
+    """Replace any occurrence of a secret token in text with '[REDACTED]'."""
+    if not secret:
+        return text
+    return text.replace(secret, "[REDACTED]")
 
 
 def _normalize_and_validate_root(raw_root: str | Path) -> Path:
@@ -78,9 +100,16 @@ class AppConfig(BaseModel):
     max_file_size_mb: int = Field(default=200, ge=1)
     request_timeout_s: int = Field(default=30, ge=1)
 
-    anthropic_api_key: str | None = None
-    search_api_key: str | None = None
-    youtube_api_key: str | None = None
+    llm_model: str = DEFAULT_LLM_MODEL
+    llm_batch_size: int = Field(default=5, ge=1)
+    llm_max_retries: int = Field(default=4, ge=0)
+    segmentation_mode: SegmentationMode = SegmentationMode.PARAGRAPH
+    min_segment_chars: int = Field(default=20, ge=1)
+
+    anthropic_api_key: str | None = Field(default=None, repr=False)
+    gemini_api_key: str | None = Field(default=None, repr=False)
+    search_api_key: str | None = Field(default=None, repr=False)
+    youtube_api_key: str | None = Field(default=None, repr=False)
 
     @field_validator("root_dir", mode="before")
     @classmethod
@@ -99,6 +128,14 @@ class AppConfig(BaseModel):
             raise ValueError("project_name must be a single folder name without path separators.")
         return cleaned
 
+    @field_validator("llm_model")
+    @classmethod
+    def validate_llm_model(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("llm_model must not be empty.")
+        return cleaned
+
     @property
     def project_dir(self) -> Path:
         """Directory holding the active project's manifest and segment folders."""
@@ -108,6 +145,15 @@ class AppConfig(BaseModel):
     def logs_dir(self) -> Path:
         """Directory holding rotating log files for the active project."""
         return self.project_dir / "logs"
+
+    def require_gemini_api_key(self) -> str:
+        """Return GEMINI_API_KEY or raise a clear ConfigError when missing."""
+        if not self.gemini_api_key or not self.gemini_api_key.strip():
+            raise ConfigError(
+                "GEMINI_API_KEY is required for live extraction. "
+                "Set GEMINI_API_KEY in your .env file or environment, or use --dry-run."
+            )
+        return self.gemini_api_key.strip()
 
 
 def _read_yaml_mapping(config_path: Path) -> dict[str, Any]:
@@ -162,6 +208,7 @@ def load_config(
     *,
     root_dir_override: str | Path | None = None,
     project_name_override: str | None = None,
+    segmentation_mode_override: str | SegmentationMode | None = None,
     env_file: str | Path | None = None,
 ) -> AppConfig:
     """Load configuration from YAML, .env/environment variables, and CLI overrides."""
@@ -182,6 +229,8 @@ def load_config(
         merged["root_dir"] = root_dir_override
     if project_name_override is not None:
         merged["project_name"] = project_name_override
+    if segmentation_mode_override is not None:
+        merged["segmentation_mode"] = segmentation_mode_override
 
     try:
         return AppConfig.model_validate(merged)

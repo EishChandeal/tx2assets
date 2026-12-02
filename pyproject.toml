@@ -9,6 +9,7 @@ description = "Turn video transcripts into structured asset manifests and per-se
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
+    "google-genai>=1.0",
     "pydantic>=2.0,<3.0",
     "pyyaml>=6.0",
     "python-dotenv>=1.0",
@@ -37,6 +38,9 @@ select = ["E", "F", "I", "UP", "B"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = [
+    "live: marks tests that call the live Gemini API (skipped without GEMINI_API_KEY)",
+]
 
 [tool.coverage.run]
 source = ["tx2assets"]

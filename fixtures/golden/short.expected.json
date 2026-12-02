@@ -1,0 +1,36 @@
+{
+  "transcript": "fixtures/transcripts/short.txt",
+  "segmentation_mode": "paragraph",
+  "segments": [
+    {
+      "id": "t_01",
+      "people": [],
+      "places": ["Guam"],
+      "dates": ["January 23, 1960"]
+    },
+    {
+      "id": "t_02",
+      "people": ["Auguste Piccard", "Jacques Piccard", "Don Walsh"],
+      "places": ["Switzerland", "Challenger Deep", "Pacific Ocean", "Mariana Trench"],
+      "dates": []
+    },
+    {
+      "id": "t_03",
+      "people": [],
+      "places": [],
+      "dates": []
+    },
+    {
+      "id": "t_04",
+      "people": ["Walsh"],
+      "places": [],
+      "dates": []
+    },
+    {
+      "id": "t_05",
+      "people": ["Piccard"],
+      "places": [],
+      "dates": ["1:06 p.m."]
+    }
+  ]
+}

@@ -1,9 +1,21 @@
 # Example configuration for tx2assets
 # Copy to config/config.yaml and adjust values for your environment.
+# Windows users: use forward slashes in paths (e.g. D:/video_projects).
 
 # Primary output directory (supports ~ expansion and spaces)
 root_dir: ./projects
 project_name: demo
+
+# Transcript segmentation settings
+segmentation_mode: paragraph  # paragraph | sentence
+min_segment_chars: 20
+
+# LLM extraction settings
+# Verified on ai.google.dev/gemini-api/docs/models on 2026-12-03:
+# gemini-3.8-flash supports structured JSON outputs (gemini-3.5-flash-lite is a lower-cost option).
+llm_model: gemini-3.8-flash
+llm_batch_size: 5
+llm_max_retries: 4
 
 # Asset collection limits
 max_assets_per_segment: 6
