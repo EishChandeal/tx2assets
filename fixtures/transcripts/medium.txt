@@ -1,0 +1,33 @@
+In the spring of 1973, a twenty-seven-year-old engineer named Dr. Robert Metcalfe sat down at a typewriter in Palo Alto, California, and sketched out an idea that would quietly wire the modern world together.
+
+At the time, Metcalfe worked at the Xerox Palo Alto Research Center, better known as Xerox PARC. Inside a low-slung building overlooking the Santa Cruz Mountains, computer scientists like Chuck Thacker, Butler Lampson, and Alan Kay were building something unprecedented: the Xerox Alto. Unlike the room-sized mainframes of the 1960s, the Alto sat beside a single desk, featured a bitmapped graphical display, and used a handheld mouse.
+
+There was just one problem... the Altos could not easily talk to one another, or to the laser printer down the hall.
+
+Earlier, while finishing his Harvard Ph.D. at MIT, Metcalfe had studied ALOHAnet, a pioneering packet-radio network built at the University of Hawaii in Honolulu by Norman Abramson. ALOHAnet let multiple island stations share a single radio channel. If two stations transmitted at the exact same moment, their signals collided, so each station simply waited a random fraction of a second and tried again.
+
+Metcalfe asked himself a simple question: what if we put that shared-channel idea inside a coaxial cable instead of open air?
+
+On May 22, 1973, Metcalfe circulated an internal Xerox PARC memo titled "Alto Aloha Network." In it, he drew a thick horizontal line representing the coaxial cable—what he called "the Ether," borrowing the nineteenth-century physics term for the medium once thought to carry light waves. Dozens of computers tapped into that single passive wire using vampire transceivers. No central switchboard was required.
+
+"If a workstation wants to speak," Metcalfe wrote in his memo, "it listens first to see whether the cable is quiet..."
+
+Together with electrical engineer David Boggs, Metcalfe spent the summer and autumn of 1973 turning that memo into working hardware. They boosted the transmission speed from ALOHAnet's sluggish 9,600 bits per second up to 2.94 megabits per second—fast enough to move an entire Alto screen image across the building in a blink. By November 1973, the first two Altos exchanged packets over the coaxial line, and Boggs renamed the system Ethernet.
+
+For the next several years, Ethernet remained largely an internal secret inside Xerox PARC and a handful of U.S. government research labs, including the White House and major universities. Meanwhile, the broader computer industry was heading toward a messy collision of incompatible proprietary networks. IBM pushed Systems Network Architecture, while telecommunications giants promoted complex token-passing schemes.
+
+Metcalfe saw an opening. In 1979, after leaving Xerox, he founded 3Com—short for Computer, Communication, and Compatibility—in Santa Clara, California. His boldest move was not building hardware alone; it was convincing three fierce rivals to standardize Ethernet together.
+
+In February 1980, Digital Equipment Corporation, Intel, and Xerox formed the DIX alliance, publishing the "Blue Book" specification for 10-megabit-per-second Ethernet. Rather than keeping Ethernet locked behind Xerox patents, the DIX consortium licensed the core standard to anyone for a nominal fee of one thousand dollars. As Metcalfe famously argued during IEEE standards meetings in Boston and Washington, D.C., an open network grew more valuable with every new machine plugged into it—an insight later dubbed Metcalfe's Law.
+
+In 1983, the Institute of Electrical and Electronics Engineers formally ratified the standard as IEEE 802.3, cementing Ethernet's place outside Xerox's walls. That same era saw 3Com ship its 3C501 network adapter card for the IBM PC, giving university departments at Stanford, Carnegie Mellon, and MIT an affordable way to connect desktop machines directly to minicomputers and campus mainframes. Even Xerox's own commercial Xerox Star 8010 workstation, released in April 1981, relied on Ethernet to share documents across corporate offices.
+
+Still, Ethernet faced stiff competition throughout the early 1980s. IBM championed Token Ring, arguing that Ethernet's listen-before-talking protocol—formally known as CSMA/CD, or Carrier-Sense Multiple Access with Collision Detection—would collapse under heavy office traffic. Critics predicted chaos once dozens of PCs shared a single wire, especially as enterprise workloads shifted from terminals to client-server databases.
+
+Yet in lab tests and real office deployments from San Francisco to London, Ethernet held up remarkably well. Cheap 10BASE2 "thinnet" cables, followed in 1990 by 10BASE-T twisted-pair wiring and central hubs—and soon thereafter by full-duplex switches invented by Kalpana Inc. in Sunnyvale—made installation effortless for small businesses and college campuses while eliminating collisions altogether. Every time a new generation of PCs needed more bandwidth, engineers simply scaled the standard—from 10 megabits to Fast Ethernet at 100 megabits in 1995, Gigabit Ethernet in 1998, and eventually 100-gigabit and 400-gigabit links inside cloud data centers.
+
+Notice what survived through every hardware transition, from bulky yellow coaxial trunks to fiber-optic backbones: the basic Ethernet frame format and the six-byte MAC address burned into network cards around the world. Even Wi-Fi—standardized under IEEE 802.11—carries forward the spirit of ALOHAnet and Metcalfe's collision-avoidance philosophy.
+
+By the time the U.S. National Medal of Technology was awarded to Metcalfe in 2003, Ethernet had outlived virtually every proprietary competitor of the 1970s and 1980s. What began as a rough ink sketch on a Xerox PARC memo pad—two engineers stringing a cable between desks in Palo Alto—had quietly become the universal nervous system of local computing.
+
+Think about that the next time you plug an RJ-45 patch cable into a wall jack... or glance at the blinking green link light behind a router. Half a century after May 1973, every packet crossing that wire still follows the same simple courtesy David Boggs and Bob Metcalfe taught two experimental workstations in California: listen before you speak, back off if someone interrupts, and try again a heartbeat later.

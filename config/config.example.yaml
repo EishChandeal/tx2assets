@@ -1,0 +1,17 @@
+# Example configuration for tx2assets
+# Copy to config/config.yaml and adjust values for your environment.
+
+# Primary output directory (supports ~ expansion and spaces)
+root_dir: ./projects
+project_name: demo
+
+# Asset collection limits
+max_assets_per_segment: 6
+allowed_asset_types:
+  - image
+  - video
+  - audio
+  - article
+  - other
+max_file_size_mb: 200
+request_timeout_s: 30
