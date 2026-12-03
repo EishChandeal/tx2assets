@@ -71,6 +71,7 @@ def main() -> int:
             api_key=api_key,
             max_retries=run_cfg.llm_max_retries,
             batch_size=run_cfg.llm_batch_size,
+            timeout_s=float(run_cfg.request_timeout_s),
         )
         try:
             res = run_extraction(args.transcript, run_cfg, client)

@@ -80,6 +80,7 @@ class GeminiClient:
         temperature: float = 0.1,
         base_delay_s: float = 1.0,
         max_delay_s: float = 60.0,
+        timeout_s: float | None = 30.0,
         client: Any | None = None,
     ) -> None:
         if not api_key or not api_key.strip():
@@ -98,7 +99,14 @@ class GeminiClient:
         self.temperature = temperature
         self.base_delay_s = base_delay_s
         self.max_delay_s = max_delay_s
-        self._client = client if client is not None else genai.Client(api_key=self._api_key)
+        self.timeout_s = timeout_s
+        if client is not None:
+            self._client = client
+        else:
+            http_options = (
+                types.HttpOptions(timeout=int(timeout_s * 1000)) if timeout_s is not None else None
+            )
+            self._client = genai.Client(api_key=self._api_key, http_options=http_options)
 
     def __repr__(self) -> str:
         return (
@@ -153,7 +161,7 @@ class GeminiClient:
             system_instruction=SYSTEM_PROMPT,
             temperature=self.temperature,
             response_mime_type="application/json",
-            response_schema=BatchExtractionResponse,
+            response_json_schema=BatchExtractionResponse.model_json_schema(),
         )
 
         total_attempts = self.max_retries + 1

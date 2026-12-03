@@ -82,6 +82,7 @@ def create_llm_client(config: AppConfig) -> LLMClient:
         api_key=api_key,
         max_retries=config.llm_max_retries,
         batch_size=config.llm_batch_size,
+        timeout_s=float(config.request_timeout_s),
     )
 
 
