@@ -11,9 +11,9 @@ segmentation_mode: paragraph  # paragraph | sentence
 min_segment_chars: 20
 
 # LLM extraction settings
-# Verified on ai.google.dev/gemini-api/docs/models on 2026-12-03:
-# gemini-3.8-flash supports structured JSON outputs (gemini-3.5-flash-lite is a lower-cost option).
-llm_model: gemini-3.8-flash
+# Verified via client.models.list() and live structured JSON call on 2026-12-03:
+# gemini-3.5-flash-lite is fast (~1s), low-cost, and supports response_json_schema.
+llm_model: gemini-3.5-flash-lite
 llm_batch_size: 5
 llm_max_retries: 4
 

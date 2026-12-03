@@ -97,7 +97,7 @@ Requires **Python 3.11+**.
 | `project_name` | `default` | YAML / `TX2ASSETS_PROJECT_NAME` / `--project` | Project folder name under `root_dir` |
 | `segmentation_mode` | `paragraph` | YAML / `TX2ASSETS_SEGMENTATION_MODE` / `--segmentation` | `paragraph` or `sentence` splitting |
 | `min_segment_chars` | `20` | YAML / `TX2ASSETS_MIN_SEGMENT_CHARS` | Minimum segment length before merging adjacent fragment |
-| `llm_model` | `gemini-3.8-flash` | YAML / `TX2ASSETS_LLM_MODEL` | Gemini model ID (verified 2026-12-03 on ai.google.dev) |
+| `llm_model` | `gemini-3.5-flash-lite` | YAML / `TX2ASSETS_LLM_MODEL` | Gemini model ID (verified 2026-12-03 via `client.models.list()`) |
 | `llm_batch_size` | `5` | YAML / `TX2ASSETS_LLM_BATCH_SIZE` | Segments per Gemini API request |
 | `llm_max_retries` | `4` | YAML / `TX2ASSETS_LLM_MAX_RETRIES` | Retry attempts for 429 / 5xx / malformed JSON |
 | `max_assets_per_segment` | `6` | YAML / `TX2ASSETS_MAX_ASSETS_PER_SEGMENT` | Maximum assets collected per segment (Phase 3+) |

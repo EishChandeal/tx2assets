@@ -50,7 +50,7 @@ def test_defaults_applied_for_empty_yaml(tmp_path: Path, monkeypatch: pytest.Mon
     assert cfg.allowed_asset_types == list(AssetType)
     assert cfg.max_file_size_mb == 200
     assert cfg.request_timeout_s == 30
-    assert cfg.llm_model == "gemini-3.8-flash"
+    assert cfg.llm_model == "gemini-3.5-flash-lite"
     assert cfg.llm_batch_size == 5
     assert cfg.llm_max_retries == 4
     assert cfg.segmentation_mode == SegmentationMode.PARAGRAPH
@@ -196,7 +196,7 @@ def test_env_and_dotenv_populate_api_keys_and_llm_overrides(
                 "GEMINI_API_KEY=fake-gemini-key-123",
                 "SEARCH_API_KEY=from-dotenv-search",
                 "TX2ASSETS_ALLOWED_ASSET_TYPES=image,video",
-                "TX2ASSETS_LLM_MODEL=gemini-3.5-flash-lite",
+                "TX2ASSETS_LLM_MODEL=gemini-3.8-flash",
                 "TX2ASSETS_LLM_BATCH_SIZE=8",
                 "TX2ASSETS_LLM_MAX_RETRIES=2",
                 "TX2ASSETS_SEGMENTATION_MODE=sentence",
@@ -217,7 +217,7 @@ def test_env_and_dotenv_populate_api_keys_and_llm_overrides(
     assert cfg.search_api_key == "from-dotenv-search"
     assert cfg.youtube_api_key == "from-process-env"
     assert cfg.allowed_asset_types == [AssetType.IMAGE, AssetType.VIDEO]
-    assert cfg.llm_model == "gemini-3.5-flash-lite"
+    assert cfg.llm_model == "gemini-3.8-flash"
     assert cfg.llm_batch_size == 8
     assert cfg.llm_max_retries == 2
     assert cfg.segmentation_mode == SegmentationMode.SENTENCE
