@@ -1,26 +1,62 @@
-"""YAML and environment configuration loader for tx2assets."""
+"""YAML and environment configuration loader for tx2assets.
+
+Role: Load, merge, and validate runtime settings from YAML, `.env` / process
+environment variables, and CLI overrides without allowing secrets in YAML files.
+Inputs: Optional YAML config path, `.env` file / env vars, and CLI override args.
+Outputs: A validated `AppConfig` instance exposing paths, limits, and API keys.
+"""
 
 from __future__ import annotations
 
+import json
 import os
 import tempfile
+from collections.abc import Iterable
 from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
 import yaml
 from dotenv import load_dotenv
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 
 from tx2assets.schema import AssetType
 
 DEFAULT_CONFIG_PATH = Path("config/config.yaml")
 DEFAULT_LLM_MODEL = "gemini-3.5-flash-lite"
+DEFAULT_WIKIMEDIA_USER_AGENT = "tx2assets/0.1 (local media research pipeline)"
+KNOWN_SEARCH_PROVIDERS: tuple[str, ...] = (
+    "tavily",
+    "youtube",
+    "pixabay",
+    "wikimedia",
+    "nasa",
+    "internet_archive",
+    "loc",
+)
+DEFAULT_PROVIDER_MAX_CALLS: dict[str, int] = {
+    "tavily": 150,
+    "youtube": 50,
+    "pixabay": 200,
+    "wikimedia": 200,
+    "nasa": 200,
+    "internet_archive": 200,
+    "loc": 100,
+}
 API_KEY_ENV_MAP: dict[str, str] = {
     "anthropic_api_key": "ANTHROPIC_API_KEY",
     "gemini_api_key": "GEMINI_API_KEY",
     "search_api_key": "SEARCH_API_KEY",
     "youtube_api_key": "YOUTUBE_API_KEY",
+    "pixabay_api_key": "PIXABAY_API_KEY",
+    "nasa_api_key": "NASA_API_KEY",
 }
 ENV_OVERRIDE_FIELDS: tuple[str, ...] = (
     "root_dir",
@@ -34,6 +70,15 @@ ENV_OVERRIDE_FIELDS: tuple[str, ...] = (
     "llm_max_retries",
     "segmentation_mode",
     "min_segment_chars",
+    "min_queries_per_segment",
+    "max_queries_per_segment",
+    "max_results_per_query",
+    "enabled_search_providers",
+    "search_cache_ttl_hours",
+    "search_cache_dir",
+    "wikimedia_user_agent",
+    "youtube_max_queries_per_segment",
+    "provider_max_calls_per_run",
 )
 
 
@@ -53,6 +98,15 @@ def redact_secret(text: str, secret: str | None) -> str:
     if not secret:
         return text
     return text.replace(secret, "[REDACTED]")
+
+
+def redact_secrets(text: str, secrets: Iterable[str | None]) -> str:
+    """Replace every non-empty secret token in text with '[REDACTED]'."""
+    redacted = text
+    for secret in secrets:
+        if secret:
+            redacted = redacted.replace(secret, "[REDACTED]")
+    return redacted
 
 
 def _normalize_and_validate_root(raw_root: str | Path) -> Path:
@@ -106,10 +160,26 @@ class AppConfig(BaseModel):
     segmentation_mode: SegmentationMode = SegmentationMode.PARAGRAPH
     min_segment_chars: int = Field(default=20, ge=1)
 
+    min_queries_per_segment: int = Field(default=2, ge=1)
+    max_queries_per_segment: int = Field(default=5, ge=1)
+    max_results_per_query: int = Field(default=5, ge=1)
+    enabled_search_providers: list[str] = Field(
+        default_factory=lambda: list(KNOWN_SEARCH_PROVIDERS)
+    )
+    search_cache_ttl_hours: int = Field(default=168, ge=1)
+    search_cache_dir: Path | None = None
+    wikimedia_user_agent: str = DEFAULT_WIKIMEDIA_USER_AGENT
+    youtube_max_queries_per_segment: int = Field(default=1, ge=1)
+    provider_max_calls_per_run: dict[str, int] = Field(
+        default_factory=lambda: dict(DEFAULT_PROVIDER_MAX_CALLS)
+    )
+
     anthropic_api_key: str | None = Field(default=None, repr=False)
     gemini_api_key: str | None = Field(default=None, repr=False)
     search_api_key: str | None = Field(default=None, repr=False)
     youtube_api_key: str | None = Field(default=None, repr=False)
+    pixabay_api_key: str | None = Field(default=None, repr=False)
+    nasa_api_key: str | None = Field(default=None, repr=False)
 
     @field_validator("root_dir", mode="before")
     @classmethod
@@ -136,6 +206,64 @@ class AppConfig(BaseModel):
             raise ValueError("llm_model must not be empty.")
         return cleaned
 
+    @field_validator("enabled_search_providers")
+    @classmethod
+    def validate_enabled_search_providers(cls, providers: list[str]) -> list[str]:
+        """Normalize provider names, deduplicate, and reject unknown providers."""
+        normalized: list[str] = []
+        seen: set[str] = set()
+        for raw in providers:
+            name = raw.strip().lower()
+            if name not in KNOWN_SEARCH_PROVIDERS:
+                valid = ", ".join(KNOWN_SEARCH_PROVIDERS)
+                raise ValueError(f"Unknown search provider {raw!r}; expected one of: {valid}.")
+            if name not in seen:
+                normalized.append(name)
+                seen.add(name)
+        return normalized
+
+    @field_validator("search_cache_dir", mode="before")
+    @classmethod
+    def validate_search_cache_dir(cls, value: str | Path | None) -> Path | None:
+        if value is None:
+            return None
+        raw_str = str(value).strip()
+        if not raw_str or "\x00" in raw_str:
+            raise ValueError("search_cache_dir must be a valid filesystem path.")
+        return Path(raw_str).expanduser().resolve()
+
+    @field_validator("wikimedia_user_agent")
+    @classmethod
+    def validate_wikimedia_user_agent(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("wikimedia_user_agent must not be empty.")
+        return cleaned
+
+    @field_validator("provider_max_calls_per_run")
+    @classmethod
+    def validate_provider_max_calls(cls, caps: dict[str, int]) -> dict[str, int]:
+        """Merge user caps with defaults so overriding one provider preserves others."""
+        merged = dict(DEFAULT_PROVIDER_MAX_CALLS)
+        for raw_key, limit in caps.items():
+            key = raw_key.strip().lower()
+            if key not in KNOWN_SEARCH_PROVIDERS:
+                valid = ", ".join(KNOWN_SEARCH_PROVIDERS)
+                raise ValueError(
+                    f"Unknown provider {raw_key!r} in provider_max_calls_per_run; "
+                    f"expected one of: {valid}."
+                )
+            if limit < 0:
+                raise ValueError(f"provider_max_calls_per_run[{key!r}] must be >= 0.")
+            merged[key] = limit
+        return merged
+
+    @model_validator(mode="after")
+    def validate_query_bounds(self) -> AppConfig:
+        if self.min_queries_per_segment > self.max_queries_per_segment:
+            raise ValueError("min_queries_per_segment must be <= max_queries_per_segment.")
+        return self
+
     @property
     def project_dir(self) -> Path:
         """Directory holding the active project's manifest and segment folders."""
@@ -145,6 +273,30 @@ class AppConfig(BaseModel):
     def logs_dir(self) -> Path:
         """Directory holding rotating log files for the active project."""
         return self.project_dir / "logs"
+
+    @property
+    def search_results_path(self) -> Path:
+        """Durable project-level file holding Phase 2 candidate results."""
+        return self.project_dir / "search_results.json"
+
+    @property
+    def resolved_search_cache_dir(self) -> Path:
+        """Directory holding shared query-hash search cache entries."""
+        if self.search_cache_dir is not None:
+            return self.search_cache_dir
+        return self.root_dir / ".cache" / "search"
+
+    def all_secrets(self) -> tuple[str, ...]:
+        """Return all configured non-empty API keys for log/error redaction."""
+        keys = (
+            self.anthropic_api_key,
+            self.gemini_api_key,
+            self.search_api_key,
+            self.youtube_api_key,
+            self.pixabay_api_key,
+            self.nasa_api_key,
+        )
+        return tuple(k.strip() for k in keys if k and k.strip())
 
     def require_gemini_api_key(self) -> str:
         """Return GEMINI_API_KEY or raise a clear ConfigError when missing."""
@@ -191,8 +343,18 @@ def _apply_env_overlays(data: dict[str, Any]) -> dict[str, Any]:
         env_val = os.environ.get(env_name)
         if env_val is None:
             continue
-        if field_name == "allowed_asset_types":
+        if field_name in ("allowed_asset_types", "enabled_search_providers"):
             merged[field_name] = [item.strip() for item in env_val.split(",") if item.strip()]
+        elif field_name == "provider_max_calls_per_run":
+            try:
+                parsed_caps = json.loads(env_val)
+            except json.JSONDecodeError as exc:
+                raise ConfigError(
+                    f"{env_name} must be a JSON object mapping provider names to integers."
+                ) from exc
+            if not isinstance(parsed_caps, dict):
+                raise ConfigError(f"{env_name} must be a JSON object.")
+            merged[field_name] = parsed_caps
         else:
             merged[field_name] = env_val
 

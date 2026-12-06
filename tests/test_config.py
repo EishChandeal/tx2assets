@@ -6,7 +6,15 @@ from pathlib import Path
 
 import pytest
 
-from tx2assets.config import ConfigError, SegmentationMode, load_config, redact_secret
+from tx2assets.config import (
+    DEFAULT_WIKIMEDIA_USER_AGENT,
+    KNOWN_SEARCH_PROVIDERS,
+    ConfigError,
+    SegmentationMode,
+    load_config,
+    redact_secret,
+    redact_secrets,
+)
 from tx2assets.schema import AssetType
 
 
@@ -18,6 +26,8 @@ def _clean_env(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
         "GEMINI_API_KEY",
         "SEARCH_API_KEY",
         "YOUTUBE_API_KEY",
+        "PIXABAY_API_KEY",
+        "NASA_API_KEY",
         "TX2ASSETS_ROOT_DIR",
         "TX2ASSETS_PROJECT_NAME",
         "TX2ASSETS_MAX_ASSETS_PER_SEGMENT",
@@ -29,6 +39,15 @@ def _clean_env(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
         "TX2ASSETS_LLM_MAX_RETRIES",
         "TX2ASSETS_SEGMENTATION_MODE",
         "TX2ASSETS_MIN_SEGMENT_CHARS",
+        "TX2ASSETS_MIN_QUERIES_PER_SEGMENT",
+        "TX2ASSETS_MAX_QUERIES_PER_SEGMENT",
+        "TX2ASSETS_MAX_RESULTS_PER_QUERY",
+        "TX2ASSETS_ENABLED_SEARCH_PROVIDERS",
+        "TX2ASSETS_SEARCH_CACHE_TTL_HOURS",
+        "TX2ASSETS_SEARCH_CACHE_DIR",
+        "TX2ASSETS_WIKIMEDIA_USER_AGENT",
+        "TX2ASSETS_YOUTUBE_MAX_QUERIES_PER_SEGMENT",
+        "TX2ASSETS_PROVIDER_MAX_CALLS_PER_RUN",
     )
     for key in keys:
         monkeypatch.delenv(key, raising=False)
@@ -59,8 +78,19 @@ def test_defaults_applied_for_empty_yaml(tmp_path: Path, monkeypatch: pytest.Mon
     assert cfg.gemini_api_key is None
     assert cfg.search_api_key is None
     assert cfg.youtube_api_key is None
+    assert cfg.pixabay_api_key is None
+    assert cfg.nasa_api_key is None
+    assert cfg.min_queries_per_segment == 2
+    assert cfg.max_queries_per_segment == 5
+    assert cfg.max_results_per_query == 5
+    assert cfg.enabled_search_providers == list(KNOWN_SEARCH_PROVIDERS)
+    assert cfg.search_cache_ttl_hours == 168
+    assert cfg.wikimedia_user_agent == DEFAULT_WIKIMEDIA_USER_AGENT
+    assert cfg.youtube_max_queries_per_segment == 1
     assert cfg.project_dir == cfg.root_dir / "default"
     assert cfg.logs_dir == cfg.root_dir / "default" / "logs"
+    assert cfg.search_results_path == cfg.root_dir / "default" / "search_results.json"
+    assert cfg.resolved_search_cache_dir == cfg.root_dir / ".cache" / "search"
 
 
 def test_custom_root_override_wins_over_yaml_and_env(
@@ -131,6 +161,10 @@ def test_non_mapping_yaml_raises(tmp_path: Path) -> None:
         "llm_max_retries: -1\n",
         "segmentation_mode: word\n",
         "min_segment_chars: 0\n",
+        "min_queries_per_segment: 6\nmax_queries_per_segment: 3\n",
+        "enabled_search_providers: [tavily, bogus_provider]\n",
+        "wikimedia_user_agent: '   '\n",
+        "provider_max_calls_per_run: {youtube: -1}\n",
     ],
 )
 def test_wrong_types_or_invalid_values_raise(tmp_path: Path, yaml_content: str) -> None:
@@ -175,6 +209,8 @@ def test_tilde_expansion(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
         "GEMINI_API_KEY",
         "search_api_key",
         "youtube_api_key",
+        "pixabay_api_key",
+        "nasa_api_key",
     ],
 )
 def test_api_keys_never_read_from_yaml(tmp_path: Path, yaml_key: str) -> None:
@@ -264,3 +300,29 @@ def test_invalid_or_unwritable_root_path_raises(
     monkeypatch.setattr("tx2assets.config.tempfile.NamedTemporaryFile", deny_write)
     with pytest.raises(ConfigError, match="not writable"):
         load_config(root_dir_override=tmp_path)
+
+
+def test_search_env_overrides_and_partial_provider_caps(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PIXABAY_API_KEY", "pix-secret-1")
+    monkeypatch.setenv("NASA_API_KEY", "nasa-secret-2")
+    monkeypatch.setenv("TX2ASSETS_ENABLED_SEARCH_PROVIDERS", "tavily, wikimedia")
+    monkeypatch.setenv("TX2ASSETS_PROVIDER_MAX_CALLS_PER_RUN", '{"youtube": 25}')
+    monkeypatch.setenv("TX2ASSETS_WIKIMEDIA_USER_AGENT", "tx2assets/0.1 (me@example.org)")
+
+    cfg = load_config(root_dir_override=tmp_path)
+
+    assert cfg.pixabay_api_key == "pix-secret-1"
+    assert cfg.nasa_api_key == "nasa-secret-2"
+    assert cfg.enabled_search_providers == ["tavily", "wikimedia"]
+    assert cfg.provider_max_calls_per_run["youtube"] == 25
+    assert cfg.provider_max_calls_per_run["tavily"] == 150
+    assert cfg.wikimedia_user_agent == "tx2assets/0.1 (me@example.org)"
+    assert (
+        redact_secrets(
+            "GET ?key=pix-secret-1&api_key=nasa-secret-2",
+            cfg.all_secrets(),
+        )
+        == "GET ?key=[REDACTED]&api_key=[REDACTED]"
+    )

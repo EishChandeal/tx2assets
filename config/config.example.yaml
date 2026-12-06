@@ -27,3 +27,30 @@ allowed_asset_types:
   - other
 max_file_size_mb: 200
 request_timeout_s: 30
+
+# Search & query generation settings (Phase 2)
+min_queries_per_segment: 2
+max_queries_per_segment: 5
+max_results_per_query: 5
+enabled_search_providers:
+  - tavily
+  - youtube
+  - pixabay
+  - wikimedia
+  - nasa
+  - internet_archive
+  - loc
+search_cache_ttl_hours: 168
+# Optional custom search cache directory (defaults to {root_dir}/.cache/search)
+# search_cache_dir: ./shared_search_cache
+# Wikimedia recommends a descriptive User-Agent with a contact email or repo URL
+wikimedia_user_agent: "tx2assets/0.1 (local media research pipeline)"
+youtube_max_queries_per_segment: 1
+provider_max_calls_per_run:
+  tavily: 150
+  youtube: 50
+  pixabay: 200
+  wikimedia: 200
+  nasa: 200
+  internet_archive: 200
+  loc: 100
