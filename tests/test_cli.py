@@ -13,7 +13,7 @@ from tx2assets import __version__
 from tx2assets.cli import main
 from tx2assets.config import AppConfig, SegmentationMode
 from tx2assets.llm import FakeLLMClient
-from tx2assets.schema import Entities, Manifest
+from tx2assets.schema import AssetType, Entities, Manifest
 
 
 def test_help_exits_zero_and_mentions_key_options(capsys: pytest.CaptureFixture[str]) -> None:
@@ -349,5 +349,83 @@ def test_cli_stage_search_missing_manifest_returns_nonzero(
         "tx2assets.cli.create_search_providers", lambda _c: [FakeSearchProvider("wikimedia")]
     )
     exit_code = main(["--stage", "search", "--root", str(tmp_path), "--project", "missing_proj"])
+    assert exit_code == 1
+    assert "Manifest not found" in capsys.readouterr().err
+
+
+def test_cli_stage_fetch_dry_run_and_live_runner(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from tx2assets.fetch import FetchStageResult
+    from tx2assets.schema import Segment
+    from tx2assets.search import ProjectSearchResults, SegmentSearchResults
+    from tx2assets.search.base import SearchResult
+
+    proj_dir = tmp_path / "cli_fetch"
+    Manifest(
+        project="cli_fetch",
+        root=tmp_path.as_posix(),
+        segments=[
+            Segment(
+                id="t_01",
+                text="Trieste dive",
+                asset_location=(proj_dir / "t_01").as_posix(),
+            )
+        ],
+    ).save(proj_dir / "manifest.json")
+    ProjectSearchResults(
+        project="cli_fetch",
+        segments=[
+            SegmentSearchResults(
+                segment_id="t_01",
+                queries=["Trieste"],
+                results=[
+                    SearchResult(
+                        url="https://example.org/trieste.jpg",
+                        title="Trieste",
+                        source_type=AssetType.IMAGE,
+                        provider="wikimedia",
+                        query="Trieste",
+                    )
+                ],
+            )
+        ],
+    ).save(proj_dir / "search_results.json")
+
+    exit_dry = main(
+        ["--stage", "fetch", "--root", str(tmp_path), "--project", "cli_fetch", "--dry-run"]
+    )
+    assert exit_dry == 0
+    assert "Fetch summary (dry-run):" in capsys.readouterr().out
+    assert not (proj_dir / "logs").exists()
+
+    monkeypatch.setattr(
+        "tx2assets.cli.run_fetch",
+        lambda m_path, _sr, _cfg, **_kw: FetchStageResult(
+            manifest=Manifest.load(m_path),
+            manifest_path=m_path,
+            total_segments=1,
+            fetched_segments=1,
+            skipped_segments=0,
+            downloaded_count=1,
+            resumed_skipped_count=0,
+            unscraped_count=0,
+            estimated_candidates=1,
+            downloaded_by_type={"image": 1},
+        ),
+    )
+    exit_live = main(
+        ["--stage", "fetch", "--root", str(tmp_path), "--project", "cli_fetch", "--retry-failed"]
+    )
+    assert exit_live == 0
+    out = capsys.readouterr().out
+    assert "Fetch summary:" in out
+    assert "image=1" in out
+
+
+def test_cli_stage_fetch_missing_inputs_returns_nonzero(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    exit_code = main(["--stage", "fetch", "--root", str(tmp_path), "--project", "missing_fetch"])
     assert exit_code == 1
     assert "Manifest not found" in capsys.readouterr().err

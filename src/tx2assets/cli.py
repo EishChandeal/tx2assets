@@ -1,7 +1,7 @@
 """Command-line interface for tx2assets.
 
 Role: Parse CLI flags, load configuration, configure logging, and run the
-requested pipeline stage (`extract` or `search`).
+requested pipeline stage (`extract`, `search`, or `fetch`).
 Inputs: Command-line arguments (`transcript`, `--root`, `--project`, `--stage`, etc.).
 Outputs: Process exit code (`0` on success, non-zero on errors) and summary text.
 """
@@ -16,6 +16,7 @@ from pathlib import Path
 from tx2assets import __version__
 from tx2assets.config import AppConfig, ConfigError, load_config
 from tx2assets.extract import ExtractionError, ExtractionResult, run_extraction
+from tx2assets.fetch import FetchStageError, FetchStageResult, run_fetch
 from tx2assets.llm import GeminiClient, LLMAuthError, LLMClient
 from tx2assets.logging_setup import setup_logging
 from tx2assets.search import (
@@ -61,7 +62,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--stage",
-        choices=("extract", "search"),
+        choices=("extract", "search", "fetch"),
         default="extract",
         help="Pipeline stage to execute (default: extract).",
     )
@@ -75,6 +76,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--no-cache",
         action="store_true",
         help="Bypass cached search responses during the search stage.",
+    )
+    parser.add_argument(
+        "--retry-failed",
+        action="store_true",
+        help="Retry previously unscraped URLs during --stage fetch.",
     )
     parser.add_argument(
         "--verbose",
@@ -127,6 +133,34 @@ def _format_summary(result: ExtractionResult, *, dry_run: bool) -> str:
     return "\n".join(lines)
 
 
+def _format_fetch_summary(result: FetchStageResult, *, dry_run: bool) -> str:
+    """Format the CLI Phase 3 fetch summary block."""
+    lines = [
+        "Fetch summary (dry-run):" if dry_run else "Fetch summary:",
+        f"  Segments total     : {result.total_segments}",
+        f"  Active segments    : {result.fetched_segments}",
+        f"  Skipped            : {result.skipped_segments}",
+    ]
+    if dry_run:
+        lines.append(f"  Planned downloads  : {result.estimated_candidates}")
+    else:
+        lines.extend(
+            [
+                f"  Downloaded         : {result.downloaded_count}",
+                f"  Resumed (existing) : {result.resumed_skipped_count}",
+                f"  Unscraped          : {result.unscraped_count}",
+            ]
+        )
+        if result.downloaded_by_type:
+            breakdown = ", ".join(f"{k}={v}" for k, v in sorted(result.downloaded_by_type.items()))
+            lines.append(f"  By type            : {breakdown}")
+        if result.unscraped_by_reason:
+            reasons = ", ".join(f"{k}={v}" for k, v in sorted(result.unscraped_by_reason.items()))
+            lines.append(f"  Failure reasons    : {reasons}")
+    lines.append(f"  Manifest           : {result.manifest_path}")
+    return "\n".join(lines)
+
+
 def _format_search_summary(result: SearchStageResult, *, dry_run: bool) -> str:
     """Format the CLI Phase 2 search summary block."""
     lines = [
@@ -148,6 +182,34 @@ def _format_search_summary(result: SearchStageResult, *, dry_run: bool) -> str:
                 f"  Search results     : {result.search_results_path}",
             ]
         )
+    lines.append(f"  Manifest           : {result.manifest_path}")
+    return "\n".join(lines)
+
+
+def _format_fetch_summary(result: FetchStageResult, *, dry_run: bool) -> str:
+    """Format the CLI Phase 3 fetch summary block."""
+    lines = [
+        "Fetch summary (dry-run):" if dry_run else "Fetch summary:",
+        f"  Segments total     : {result.total_segments}",
+        f"  Active segments    : {result.fetched_segments}",
+        f"  Skipped            : {result.skipped_segments}",
+    ]
+    if dry_run:
+        lines.append(f"  Planned downloads  : {result.estimated_candidates}")
+    else:
+        lines.extend(
+            [
+                f"  Downloaded         : {result.downloaded_count}",
+                f"  Resumed (existing) : {result.resumed_skipped_count}",
+                f"  Unscraped          : {result.unscraped_count}",
+            ]
+        )
+        if result.downloaded_by_type:
+            breakdown = ", ".join(f"{k}={v}" for k, v in sorted(result.downloaded_by_type.items()))
+            lines.append(f"  By type            : {breakdown}")
+        if result.unscraped_by_reason:
+            reasons = ", ".join(f"{k}={v}" for k, v in sorted(result.unscraped_by_reason.items()))
+            lines.append(f"  Failure reasons    : {reasons}")
     lines.append(f"  Manifest           : {result.manifest_path}")
     return "\n".join(lines)
 
@@ -242,6 +304,36 @@ def _run_search_stage(args: argparse.Namespace, config: AppConfig) -> int:
     return 0
 
 
+def _run_fetch_stage(args: argparse.Namespace, config: AppConfig) -> int:
+    logs_dir = None if args.dry_run else config.logs_dir
+    logger = setup_logging(logs_dir=logs_dir, verbose=args.verbose)
+    manifest_path = config.project_dir / "manifest.json"
+    search_results_path = config.search_results_path
+
+    logger.debug(
+        "Running stage=%s manifest=%s retry_failed=%s dry_run=%s",
+        args.stage,
+        manifest_path,
+        args.retry_failed,
+        args.dry_run,
+    )
+
+    try:
+        result = run_fetch(
+            manifest_path,
+            search_results_path,
+            config,
+            dry_run=args.dry_run,
+            retry_failed=args.retry_failed,
+        )
+    except FetchStageError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+
+    print(_format_fetch_summary(result, dry_run=args.dry_run))
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the tx2assets CLI."""
     parser = build_parser()
@@ -260,6 +352,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.stage == "search":
         return _run_search_stage(args, config)
+    if args.stage == "fetch":
+        return _run_fetch_stage(args, config)
     return _run_extract_stage(args, config)
 
 
