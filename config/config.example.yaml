@@ -54,3 +54,25 @@ provider_max_calls_per_run:
   nasa: 200
   internet_archive: 200
   loc: 100
+
+# Fetching & downloading safety limits (Phase 3)
+max_video_duration_s: 600
+max_downloads_per_segment: 12
+domain_min_delay_s: 1.0
+respect_robots_txt: true
+enable_playwright_fallback: false
+blocked_extensions:
+  - .pdf
+  - .djvu
+  - .zip
+  - .iso
+  - .exe
+  - .tar
+  - .gz
+allowed_image_extensions:
+  - .jpg
+  - .jpeg
+  - .png
+  - .webp
+  - .gif
+  - .bmp

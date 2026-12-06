@@ -32,6 +32,23 @@ from tx2assets.schema import AssetType
 DEFAULT_CONFIG_PATH = Path("config/config.yaml")
 DEFAULT_LLM_MODEL = "gemini-3.5-flash-lite"
 DEFAULT_WIKIMEDIA_USER_AGENT = "tx2assets/0.1 (https://github.com/tx2assets/tx2assets)"
+DEFAULT_BLOCKED_EXTENSIONS: tuple[str, ...] = (
+    ".pdf",
+    ".djvu",
+    ".zip",
+    ".iso",
+    ".exe",
+    ".tar",
+    ".gz",
+)
+DEFAULT_ALLOWED_IMAGE_EXTENSIONS: tuple[str, ...] = (
+    ".jpg",
+    ".jpeg",
+    ".png",
+    ".webp",
+    ".gif",
+    ".bmp",
+)
 KNOWN_SEARCH_PROVIDERS: tuple[str, ...] = (
     "tavily",
     "youtube",
@@ -89,6 +106,13 @@ ENV_OVERRIDE_FIELDS: tuple[str, ...] = (
     "wikimedia_user_agent",
     "youtube_max_queries_per_segment",
     "provider_max_calls_per_run",
+    "max_video_duration_s",
+    "max_downloads_per_segment",
+    "domain_min_delay_s",
+    "respect_robots_txt",
+    "enable_playwright_fallback",
+    "blocked_extensions",
+    "allowed_image_extensions",
 )
 
 
@@ -184,6 +208,16 @@ class AppConfig(BaseModel):
         default_factory=lambda: dict(DEFAULT_PROVIDER_MAX_CALLS)
     )
 
+    max_video_duration_s: int = Field(default=600, ge=1)
+    max_downloads_per_segment: int = Field(default=12, ge=1)
+    domain_min_delay_s: float = Field(default=1.0, ge=0.0)
+    respect_robots_txt: bool = True
+    enable_playwright_fallback: bool = False
+    blocked_extensions: list[str] = Field(default_factory=lambda: list(DEFAULT_BLOCKED_EXTENSIONS))
+    allowed_image_extensions: list[str] = Field(
+        default_factory=lambda: list(DEFAULT_ALLOWED_IMAGE_EXTENSIONS)
+    )
+
     anthropic_api_key: str | None = Field(default=None, repr=False)
     gemini_api_key: str | None = Field(default=None, repr=False)
     search_api_key: str | None = Field(default=None, repr=False)
@@ -267,6 +301,23 @@ class AppConfig(BaseModel):
                 raise ValueError(f"provider_max_calls_per_run[{key!r}] must be >= 0.")
             merged[key] = limit
         return merged
+
+    @field_validator("blocked_extensions", "allowed_image_extensions")
+    @classmethod
+    def validate_extensions(cls, exts: list[str]) -> list[str]:
+        """Normalize file extensions to lowercase with a leading dot."""
+        normalized: list[str] = []
+        seen: set[str] = set()
+        for raw in exts:
+            cleaned = raw.strip().lower()
+            if not cleaned:
+                continue
+            if not cleaned.startswith("."):
+                cleaned = f".{cleaned}"
+            if cleaned not in seen:
+                normalized.append(cleaned)
+                seen.add(cleaned)
+        return normalized
 
     @model_validator(mode="after")
     def validate_query_bounds(self) -> AppConfig:
@@ -353,7 +404,12 @@ def _apply_env_overlays(data: dict[str, Any]) -> dict[str, Any]:
         env_val = os.environ.get(env_name)
         if env_val is None:
             continue
-        if field_name in ("allowed_asset_types", "enabled_search_providers"):
+        if field_name in (
+            "allowed_asset_types",
+            "enabled_search_providers",
+            "blocked_extensions",
+            "allowed_image_extensions",
+        ):
             merged[field_name] = [item.strip() for item in env_val.split(",") if item.strip()]
         elif field_name == "provider_max_calls_per_run":
             try:

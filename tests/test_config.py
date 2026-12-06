@@ -48,6 +48,13 @@ def _clean_env(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
         "TX2ASSETS_WIKIMEDIA_USER_AGENT",
         "TX2ASSETS_YOUTUBE_MAX_QUERIES_PER_SEGMENT",
         "TX2ASSETS_PROVIDER_MAX_CALLS_PER_RUN",
+        "TX2ASSETS_MAX_VIDEO_DURATION_S",
+        "TX2ASSETS_MAX_DOWNLOADS_PER_SEGMENT",
+        "TX2ASSETS_DOMAIN_MIN_DELAY_S",
+        "TX2ASSETS_RESPECT_ROBOTS_TXT",
+        "TX2ASSETS_ENABLE_PLAYWRIGHT_FALLBACK",
+        "TX2ASSETS_BLOCKED_EXTENSIONS",
+        "TX2ASSETS_ALLOWED_IMAGE_EXTENSIONS",
     )
     for key in keys:
         monkeypatch.delenv(key, raising=False)
@@ -87,6 +94,13 @@ def test_defaults_applied_for_empty_yaml(tmp_path: Path, monkeypatch: pytest.Mon
     assert cfg.search_cache_ttl_hours == 168
     assert cfg.wikimedia_user_agent == DEFAULT_WIKIMEDIA_USER_AGENT
     assert cfg.youtube_max_queries_per_segment == 1
+    assert cfg.max_video_duration_s == 600
+    assert cfg.max_downloads_per_segment == 12
+    assert cfg.domain_min_delay_s == 1.0
+    assert cfg.respect_robots_txt is True
+    assert cfg.enable_playwright_fallback is False
+    assert ".pdf" in cfg.blocked_extensions
+    assert ".jpg" in cfg.allowed_image_extensions
     assert cfg.project_dir == cfg.root_dir / "default"
     assert cfg.logs_dir == cfg.root_dir / "default" / "logs"
     assert cfg.search_results_path == cfg.root_dir / "default" / "search_results.json"
@@ -310,6 +324,8 @@ def test_search_env_overrides_and_partial_provider_caps(
     monkeypatch.setenv("TX2ASSETS_ENABLED_SEARCH_PROVIDERS", "tavily, wikimedia")
     monkeypatch.setenv("TX2ASSETS_PROVIDER_MAX_CALLS_PER_RUN", '{"youtube": 25}')
     monkeypatch.setenv("TX2ASSETS_WIKIMEDIA_USER_AGENT", "tx2assets/0.1 (me@example.org)")
+    monkeypatch.setenv("TX2ASSETS_MAX_VIDEO_DURATION_S", "300")
+    monkeypatch.setenv("TX2ASSETS_BLOCKED_EXTENSIONS", "pdf, djvu")
 
     cfg = load_config(root_dir_override=tmp_path)
 
@@ -319,6 +335,8 @@ def test_search_env_overrides_and_partial_provider_caps(
     assert cfg.provider_max_calls_per_run["youtube"] == 25
     assert cfg.provider_max_calls_per_run["tavily"] == 150
     assert cfg.wikimedia_user_agent == "tx2assets/0.1 (me@example.org)"
+    assert cfg.max_video_duration_s == 300
+    assert cfg.blocked_extensions == [".pdf", ".djvu"]
     assert (
         redact_secrets(
             "GET ?key=pix-secret-1&api_key=nasa-secret-2",
