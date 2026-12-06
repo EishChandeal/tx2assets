@@ -113,6 +113,12 @@ ENV_OVERRIDE_FIELDS: tuple[str, ...] = (
     "enable_playwright_fallback",
     "blocked_extensions",
     "allowed_image_extensions",
+    "phash_max_distance",
+    "dhash_max_distance",
+    "min_relevance_score",
+    "prefer_open_licenses",
+    "max_articles_per_segment",
+    "archive_rejected_files",
 )
 
 
@@ -217,6 +223,13 @@ class AppConfig(BaseModel):
     allowed_image_extensions: list[str] = Field(
         default_factory=lambda: list(DEFAULT_ALLOWED_IMAGE_EXTENSIONS)
     )
+
+    phash_max_distance: int = Field(default=6, ge=0, le=64)
+    dhash_max_distance: int = Field(default=8, ge=0, le=64)
+    min_relevance_score: float = Field(default=0.25, ge=0.0, le=1.0)
+    prefer_open_licenses: bool = True
+    max_articles_per_segment: int = Field(default=2, ge=0)
+    archive_rejected_files: bool = True
 
     anthropic_api_key: str | None = Field(default=None, repr=False)
     gemini_api_key: str | None = Field(default=None, repr=False)
@@ -339,6 +352,11 @@ class AppConfig(BaseModel):
     def search_results_path(self) -> Path:
         """Durable project-level file holding Phase 2 candidate results."""
         return self.project_dir / "search_results.json"
+
+    @property
+    def rejected_dir(self) -> Path:
+        """Directory holding archived Phase 4 rejected files outside segment folders."""
+        return self.project_dir / ".rejected"
 
     @property
     def resolved_search_cache_dir(self) -> Path:

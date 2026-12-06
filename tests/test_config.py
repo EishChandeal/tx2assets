@@ -55,6 +55,12 @@ def _clean_env(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
         "TX2ASSETS_ENABLE_PLAYWRIGHT_FALLBACK",
         "TX2ASSETS_BLOCKED_EXTENSIONS",
         "TX2ASSETS_ALLOWED_IMAGE_EXTENSIONS",
+        "TX2ASSETS_PHASH_MAX_DISTANCE",
+        "TX2ASSETS_DHASH_MAX_DISTANCE",
+        "TX2ASSETS_MIN_RELEVANCE_SCORE",
+        "TX2ASSETS_PREFER_OPEN_LICENSES",
+        "TX2ASSETS_MAX_ARTICLES_PER_SEGMENT",
+        "TX2ASSETS_ARCHIVE_REJECTED_FILES",
     )
     for key in keys:
         monkeypatch.delenv(key, raising=False)
@@ -101,6 +107,13 @@ def test_defaults_applied_for_empty_yaml(tmp_path: Path, monkeypatch: pytest.Mon
     assert cfg.enable_playwright_fallback is False
     assert ".pdf" in cfg.blocked_extensions
     assert ".jpg" in cfg.allowed_image_extensions
+    assert cfg.phash_max_distance == 6
+    assert cfg.dhash_max_distance == 8
+    assert cfg.min_relevance_score == 0.25
+    assert cfg.prefer_open_licenses is True
+    assert cfg.max_articles_per_segment == 2
+    assert cfg.archive_rejected_files is True
+    assert cfg.rejected_dir == cfg.project_dir / ".rejected"
     assert cfg.project_dir == cfg.root_dir / "default"
     assert cfg.logs_dir == cfg.root_dir / "default" / "logs"
     assert cfg.search_results_path == cfg.root_dir / "default" / "search_results.json"

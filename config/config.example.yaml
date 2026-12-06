@@ -76,3 +76,11 @@ allowed_image_extensions:
   - .webp
   - .gif
   - .bmp
+
+# Ranking, deduplication & license settings (Phase 4)
+phash_max_distance: 6
+dhash_max_distance: 8
+min_relevance_score: 0.25
+prefer_open_licenses: true
+max_articles_per_segment: 2
+archive_rejected_files: true
