@@ -429,3 +429,45 @@ def test_cli_stage_fetch_missing_inputs_returns_nonzero(
     exit_code = main(["--stage", "fetch", "--root", str(tmp_path), "--project", "missing_fetch"])
     assert exit_code == 1
     assert "Manifest not found" in capsys.readouterr().err
+
+
+def test_cli_stage_rank_no_llm_and_dry_run(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from tx2assets.schema import Asset, Segment
+
+    proj_dir = tmp_path / "cli_rank"
+    seg_dir = proj_dir / "t_01"
+    seg_dir.mkdir(parents=True)
+    (seg_dir / "note.md").write_text("Jacques Piccard bathyscaphe Trieste Guam.", encoding="utf-8")
+    Manifest(
+        project="cli_rank",
+        root=tmp_path.as_posix(),
+        segments=[
+            Segment(
+                id="t_01",
+                text="Jacques Piccard dove near Guam in Trieste.",
+                entities=Entities(people=["Jacques Piccard"], places=["Guam"]),
+                asset_location=seg_dir.as_posix(),
+                assets=[
+                    Asset(
+                        file="note.md",
+                        type=AssetType.ARTICLE,
+                        source_url="https://example.org/note",
+                    )
+                ],
+            )
+        ],
+    ).save(proj_dir / "manifest.json")
+
+    dry = main(["--stage", "rank", "--root", str(tmp_path), "--project", "cli_rank", "--dry-run"])
+    assert dry == 0
+    assert "Rank summary (dry-run):" in capsys.readouterr().out
+    assert not (proj_dir / "logs").exists()
+
+    ranked = main(["--stage", "rank", "--root", str(tmp_path), "--project", "cli_rank", "--no-llm"])
+    assert ranked == 0
+    out = capsys.readouterr().out
+    assert "Rank summary:" in out
+    assert "Kept assets        : 1" in out
+    assert Manifest.load(proj_dir / "manifest.json").segments[0].assets[0].relevance is not None
