@@ -2,7 +2,7 @@
 
 Turn video transcripts into structured asset manifests and per-segment media folders.
 
-> **Status:** Phase 1 complete, Phases 2 to 7 pending.
+> **Status:** Phase 2 complete (Segmentation, Entity Extraction, Query Generation & Multi-Provider Search); Phases 3 to 7 pending.
 
 ---
 
@@ -104,7 +104,18 @@ Requires **Python 3.11+**.
 | `allowed_asset_types` | All (`image`, `video`, `audio`, `article`, `other`) | YAML / `TX2ASSETS_ALLOWED_ASSET_TYPES` | Allowed asset media categories |
 | `max_file_size_mb` | `200` | YAML / `TX2ASSETS_MAX_FILE_SIZE_MB` | Maximum single download size in MB |
 | `request_timeout_s` | `30` | YAML / `TX2ASSETS_REQUEST_TIMEOUT_S` | Network request timeout in seconds |
+| `min_queries_per_segment` | `2` | YAML / `TX2ASSETS_MIN_QUERIES_PER_SEGMENT` | Minimum generated search queries per segment |
+| `max_queries_per_segment` | `5` | YAML / `TX2ASSETS_MAX_QUERIES_PER_SEGMENT` | Maximum generated search queries per segment |
+| `max_results_per_query` | `5` | YAML / `TX2ASSETS_MAX_RESULTS_PER_QUERY` | Max results requested per provider query |
+| `enabled_search_providers` | All 7 (`tavily`, `youtube`, `pixabay`, `wikimedia`, `nasa`, `internet_archive`, `loc`) | YAML / `TX2ASSETS_ENABLED_SEARCH_PROVIDERS` | Search providers queried in Phase 2 |
+| `search_cache_ttl_hours` | `168` | YAML / `TX2ASSETS_SEARCH_CACHE_TTL_HOURS` | Disk cache TTL for search queries |
+| `wikimedia_user_agent` | `tx2assets/0.1 (local media research pipeline)` | YAML / `TX2ASSETS_WIKIMEDIA_USER_AGENT` | Descriptive `User-Agent` for Wikimedia API |
+| `youtube_max_queries_per_segment` | `1` | YAML / `TX2ASSETS_YOUTUBE_MAX_QUERIES_PER_SEGMENT` | Max queries per segment sent to YouTube |
 | `GEMINI_API_KEY` | `None` | `.env` / environment only | Required for live extraction (`--dry-run` works without it) |
+| `SEARCH_API_KEY` | `None` | `.env` / environment only | Tavily API key (optional; skipped if unset) |
+| `YOUTUBE_API_KEY` | `None` | `.env` / environment only | YouTube Data API v3 key (optional; skipped if unset) |
+| `PIXABAY_API_KEY` | `None` | `.env` / environment only | Pixabay API key (optional; skipped if unset) |
+| `NASA_API_KEY` | `None` | `.env` / environment only | NASA Open API key (optional) |
 
 ## Usage
 
@@ -117,18 +128,22 @@ python run.py fixtures/transcripts/short.txt --root ./projects --project demo --
 
 # Sentence-level segmentation with a custom Windows forward-slash root
 python run.py fixtures/transcripts/medium.txt --root D:/video_projects --project eth --segmentation sentence
+
+# Phase 2 search stage on an existing project manifest (writes search_results.json + URL-only evidence.md)
+python run.py --stage search --root ./projects --project demo
 ```
 
 | Option | Description |
 | :--- | :--- |
-| `transcript` | Path to the input transcript text file (positional, required) |
+| `transcript` | Path to the input transcript text file (positional, required for `--stage extract`) |
 | `--root PATH` | Override `root_dir` from configuration |
 | `--project NAME` | Override `project_name` from configuration |
 | `--config PATH` | Path to YAML configuration file (defaults to `config/config.yaml` if present) |
-| `--stage {extract}` | Pipeline stage to execute (default: `extract`) |
+| `--stage {extract,search}` | Pipeline stage to execute (default: `extract`) |
 | `--segmentation {paragraph,sentence}` | Override segmentation mode |
+| `--no-cache` | Bypass cached search responses during `--stage search` |
 | `--verbose`, `-v` | Enable debug-level console logging |
-| `--dry-run` | Segment transcript and write manifest without calling the LLM or creating `logs/` |
+| `--dry-run` | Run planning/query generation without calling external APIs or creating `logs/` |
 | `--version` | Show package version and exit |
 
 ## Manifest Structure
@@ -191,4 +206,5 @@ pytest -m live
 
 - **Phase 0 — Foundation & Setup:** Complete.
 - **Phase 1 — Segmentation & Entity Extraction:** Complete (paragraph/sentence segmenter, Gemini structured extraction with retries, `FakeLLMClient`, CLI extraction + `--dry-run`, golden labels, and eval/determinism scripts).
-- **Phases 2–7:** Pending (query generation, search providers, downloading, ranking, segment folder creation, and assembly handoff).
+- **Phase 2 — Query Generation & Search:** Complete (deterministic query builder, `SearchProvider` adapters for Tavily, YouTube, Pixabay, Wikimedia, NASA, Internet Archive, and Library of Congress, shared query-hash cache, rate limiter/quota guard, `search_results.json`, URL-only `evidence.md`, and `--stage search`). See [docs/learning/phase-2.md](docs/learning/phase-2.md) for a guided walkthrough.
+- **Phases 3–7:** Pending (downloading, ranking, license tagging, manifest finalization, and assembly handoff).
