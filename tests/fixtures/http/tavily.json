@@ -1,0 +1,16 @@
+{
+  "query": "Jacques Piccard bathyscaphe Trieste",
+  "results": [
+    {
+      "title": "Bathyscaphe Trieste - Wikipedia",
+      "url": "https://en.wikipedia.org/wiki/Trieste_(bathyscaphe)",
+      "content": "Trieste is a Swiss-designed, Italian-built deep-research bathyscaphe."
+    }
+  ],
+  "images": [
+    {
+      "url": "https://example.org/images/trieste-1960.jpg",
+      "description": "Trieste bathyscaphe archival photograph"
+    }
+  ]
+}

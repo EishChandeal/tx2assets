@@ -1,0 +1,17 @@
+{
+  "hits": [
+    {
+      "id": 202,
+      "tags": "ocean abyss, underwater",
+      "duration": 18,
+      "videos": {
+        "medium": {
+          "url": "https://cdn.pixabay.com/video/202/ocean-medium.mp4",
+          "width": 1280,
+          "height": 720,
+          "thumbnail": "https://i.vimeocdn.com/video/202_640x360.jpg"
+        }
+      }
+    }
+  ]
+}

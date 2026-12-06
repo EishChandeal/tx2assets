@@ -1,0 +1,24 @@
+{
+  "query": {
+    "pages": {
+      "12345": {
+        "pageid": 12345,
+        "index": 1,
+        "title": "File:Bathyscaphe Trieste 1958.jpg",
+        "imageinfo": [
+          {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Bathyscaphe_Trieste_1958.jpg",
+            "thumburl": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Bathyscaphe_Trieste_1958.jpg/640px.jpg",
+            "mime": "image/jpeg",
+            "width": 1600,
+            "height": 1200,
+            "extmetadata": {
+              "ImageDescription": { "value": "<b>Trieste</b> prior to U.S. Navy dive." },
+              "LicenseShortName": { "value": "Public domain" }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

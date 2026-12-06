@@ -1,0 +1,38 @@
+{
+  "collection": {
+    "items": [
+      {
+        "data": [
+          {
+            "nasa_id": "GSFC_20171208_Archive_e001",
+            "title": "Mariana Trench Ocean Floor",
+            "description": "NASA Earth Observatory deep ocean view.",
+            "media_type": "image"
+          }
+        ],
+        "links": [
+          {
+            "href": "https://images-assets.nasa.gov/image/GSFC_20171208_Archive_e001/GSFC_20171208_Archive_e001~thumb.jpg",
+            "rel": "preview"
+          }
+        ]
+      },
+      {
+        "data": [
+          {
+            "nasa_id": "JPL_2020_Ocean_Clip",
+            "title": "Deep Sea Robotics Video",
+            "description": "NASA underwater robotics test footage.",
+            "media_type": "video"
+          }
+        ],
+        "links": [
+          {
+            "href": "https://images-assets.nasa.gov/video/JPL_2020_Ocean_Clip/JPL_2020_Ocean_Clip~thumb.jpg",
+            "rel": "preview"
+          }
+        ]
+      }
+    ]
+  }
+}

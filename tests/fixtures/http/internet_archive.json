@@ -1,0 +1,13 @@
+{
+  "response": {
+    "docs": [
+      {
+        "identifier": "trieste-dive-1960",
+        "title": "Bathyscaphe Trieste Archival Film",
+        "description": ["U.S. Navy archival reel covering Project Nekton."],
+        "mediatype": "movies",
+        "licenseurl": "https://creativecommons.org/publicdomain/mark/1.0/"
+      }
+    ]
+  }
+}

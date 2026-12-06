@@ -1,0 +1,13 @@
+{
+  "results": [
+    {
+      "id": "https://www.loc.gov/item/2018654321/",
+      "url": "https://www.loc.gov/item/2018654321/",
+      "title": "Map of Guam and Mariana Islands",
+      "description": ["Historical hydrographic chart."],
+      "image_url": ["https://tile.loc.gov/image-services/iiif/service:gmd:gmd9:g9415/full/pct:25/0/default.jpg"],
+      "mime_type": ["image/jpeg"],
+      "rights": ["No known restrictions on publication."]
+    }
+  ]
+}
