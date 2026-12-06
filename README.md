@@ -2,7 +2,7 @@
 
 Turn video transcripts into structured asset manifests and per-segment media folders.
 
-> **Status:** Phase 3 complete (Segmentation, Entity Extraction, Query Generation, Multi-Provider Search & Fetching); Phases 4 to 7 pending.
+> **Status:** Phase 4 complete (Extraction, Search, Fetching, Ranking, Dedupe & License Tagging); Phases 5 to 7 pending.
 
 ---
 
@@ -116,6 +116,12 @@ Requires **Python 3.11+**.
 | `domain_min_delay_s` | `1.0` | YAML / `TX2ASSETS_DOMAIN_MIN_DELAY_S` | Minimum delay between requests to the same host |
 | `respect_robots_txt` | `true` | YAML / `TX2ASSETS_RESPECT_ROBOTS_TXT` | Respect site `robots.txt` rules before fetching |
 | `enable_playwright_fallback` | `false` | YAML / `TX2ASSETS_ENABLE_PLAYWRIGHT_FALLBACK` | Opt-in Playwright render for empty JS-only articles |
+| `phash_max_distance` | `6` | YAML / `TX2ASSETS_PHASH_MAX_DISTANCE` | Max 64-bit `phash` distance for near-duplicate images |
+| `dhash_max_distance` | `8` | YAML / `TX2ASSETS_DHASH_MAX_DISTANCE` | Max 64-bit `dhash` distance required with `phash` |
+| `min_relevance_score` | `0.25` | YAML / `TX2ASSETS_MIN_RELEVANCE_SCORE` | Minimum relevance floor (`0.0–1.0`) to keep an asset |
+| `prefer_open_licenses` | `true` | YAML / `TX2ASSETS_PREFER_OPEN_LICENSES` | Tie-breaker bonus for commercial-safe open licenses |
+| `max_articles_per_segment` | `2` | YAML / `TX2ASSETS_MAX_ARTICLES_PER_SEGMENT` | Cap on articles inside segment limit when visuals exist |
+| `archive_rejected_files` | `true` | YAML / `TX2ASSETS_ARCHIVE_REJECTED_FILES` | Move overflow/low-relevance files to `.rejected/` instead of deleting |
 | `GEMINI_API_KEY` | `None` | `.env` / environment only | Required for live extraction (`--dry-run` works without it) |
 | `SEARCH_API_KEY` | `None` | `.env` / environment only | Tavily API key (optional; skipped if unset) |
 | `YOUTUBE_API_KEY` | `None` | `.env` / environment only | YouTube Data API v3 key (optional; skipped if unset) |
@@ -139,6 +145,9 @@ python run.py --stage search --root ./projects --project demo
 
 # Phase 3 fetch stage (downloads images, videos, and article markdown into {root}/{project}/{t_id}/)
 python run.py --stage fetch --root ./projects --project demo
+
+# Phase 4 rank stage (dedupes, normalizes licenses, scores relevance, and caps assets per segment)
+python run.py --stage rank --root ./projects --project demo
 ```
 
 | Option | Description |
@@ -147,10 +156,11 @@ python run.py --stage fetch --root ./projects --project demo
 | `--root PATH` | Override `root_dir` from configuration |
 | `--project NAME` | Override `project_name` from configuration |
 | `--config PATH` | Path to YAML configuration file (defaults to `config/config.yaml` if present) |
-| `--stage {extract,search,fetch}` | Pipeline stage to execute (default: `extract`) |
+| `--stage {extract,search,fetch,rank}` | Pipeline stage to execute (default: `extract`) |
 | `--segmentation {paragraph,sentence}` | Override segmentation mode |
 | `--no-cache` | Bypass cached search responses during `--stage search` |
 | `--retry-failed` | Retry previously unscraped URLs during `--stage fetch` |
+| `--no-llm` | Use offline heuristic scoring instead of Gemini during `--stage rank` |
 | `--verbose`, `-v` | Enable debug-level console logging |
 | `--dry-run` | Run planning/query generation without calling external APIs or creating `logs/` |
 | `--version` | Show package version and exit |
@@ -217,4 +227,5 @@ pytest -m live
 - **Phase 1 — Segmentation & Entity Extraction:** Complete (paragraph/sentence segmenter, Gemini structured extraction with retries, `FakeLLMClient`, CLI extraction + `--dry-run`, golden labels, and eval/determinism scripts).
 - **Phase 2 — Query Generation & Search:** Complete (deterministic query builder, `SearchProvider` adapters for Tavily, YouTube, Pixabay, Wikimedia, NASA, Internet Archive, and Library of Congress, shared query-hash cache, rate limiter/quota guard, `search_results.json`, URL-only `evidence.md`, and `--stage search`). See [docs/learning/phase-2.md](docs/learning/phase-2.md) for a guided walkthrough.
 - **Phase 3 — Fetching & Downloading:** Complete (URL classifier, `robots.txt` + domain throttling, atomic `.tmp` writes, streaming `httpx` image/media validation with magic bytes, isolated `yt-dlp` + NASA Asset API downloader, `trafilatura` Markdown extractor, per-item checkpointing, `unscraped` failure classification, and `--stage fetch`). See [docs/learning/phase-3.md](docs/learning/phase-3.md) for a guided walkthrough.
-- **Phases 4–7:** Pending (ranking, deduplication, license tagging, manifest finalization, and assembly handoff).
+- **Phase 4 — Ranking, Dedupe & License Tagging:** Complete (SHA-256 + dual `phash`/`dhash` deduplication, 3-tier license normalization, batched Gemini + heuristic relevance scoring, `AssetRole` assignment, visual-first capping, `.rejected/` archiving for idempotent reruns, and `--stage rank`). See [docs/learning/phase-4.md](docs/learning/phase-4.md) for a guided walkthrough.
+- **Phases 5–7:** Pending (README & final evidence generation, consistency validation, full orchestration CLI, and real-world hardening).
