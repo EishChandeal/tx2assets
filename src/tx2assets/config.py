@@ -31,7 +31,7 @@ from tx2assets.schema import AssetType
 
 DEFAULT_CONFIG_PATH = Path("config/config.yaml")
 DEFAULT_LLM_MODEL = "gemini-3.5-flash-lite"
-DEFAULT_WIKIMEDIA_USER_AGENT = "tx2assets/0.1 (local media research pipeline)"
+DEFAULT_WIKIMEDIA_USER_AGENT = "tx2assets/0.1 (https://github.com/tx2assets/tx2assets)"
 KNOWN_SEARCH_PROVIDERS: tuple[str, ...] = (
     "tavily",
     "youtube",
@@ -40,6 +40,16 @@ KNOWN_SEARCH_PROVIDERS: tuple[str, ...] = (
     "nasa",
     "internet_archive",
     "loc",
+)
+# `loc` remains supported in KNOWN_SEARCH_PROVIDERS as opt-in because loc.gov
+# currently places an anti-bot challenge in front of automated HTTP clients.
+DEFAULT_ENABLED_SEARCH_PROVIDERS: tuple[str, ...] = (
+    "tavily",
+    "youtube",
+    "pixabay",
+    "wikimedia",
+    "nasa",
+    "internet_archive",
 )
 DEFAULT_PROVIDER_MAX_CALLS: dict[str, int] = {
     "tavily": 150,
@@ -164,7 +174,7 @@ class AppConfig(BaseModel):
     max_queries_per_segment: int = Field(default=5, ge=1)
     max_results_per_query: int = Field(default=5, ge=1)
     enabled_search_providers: list[str] = Field(
-        default_factory=lambda: list(KNOWN_SEARCH_PROVIDERS)
+        default_factory=lambda: list(DEFAULT_ENABLED_SEARCH_PROVIDERS)
     )
     search_cache_ttl_hours: int = Field(default=168, ge=1)
     search_cache_dir: Path | None = None

@@ -170,7 +170,7 @@ def test_build_providers_skips_missing_keys_and_keeps_open_sources(
     providers = build_providers(cfg)
     names = [p.name for p in providers]
 
-    assert names == ["pixabay", "wikimedia", "nasa", "internet_archive", "loc"]
+    assert names == ["pixabay", "wikimedia", "nasa", "internet_archive"]
     assert "SEARCH_API_KEY is not set" in caplog.text
     assert "YOUTUBE_API_KEY is not set" in caplog.text
 

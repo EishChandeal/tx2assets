@@ -107,9 +107,9 @@ Requires **Python 3.11+**.
 | `min_queries_per_segment` | `2` | YAML / `TX2ASSETS_MIN_QUERIES_PER_SEGMENT` | Minimum generated search queries per segment |
 | `max_queries_per_segment` | `5` | YAML / `TX2ASSETS_MAX_QUERIES_PER_SEGMENT` | Maximum generated search queries per segment |
 | `max_results_per_query` | `5` | YAML / `TX2ASSETS_MAX_RESULTS_PER_QUERY` | Max results requested per provider query |
-| `enabled_search_providers` | All 7 (`tavily`, `youtube`, `pixabay`, `wikimedia`, `nasa`, `internet_archive`, `loc`) | YAML / `TX2ASSETS_ENABLED_SEARCH_PROVIDERS` | Search providers queried in Phase 2 |
+| `enabled_search_providers` | `tavily`, `youtube`, `pixabay`, `wikimedia`, `nasa`, `internet_archive` (`loc` opt-in) | YAML / `TX2ASSETS_ENABLED_SEARCH_PROVIDERS` | Search providers queried in Phase 2 |
 | `search_cache_ttl_hours` | `168` | YAML / `TX2ASSETS_SEARCH_CACHE_TTL_HOURS` | Disk cache TTL for search queries |
-| `wikimedia_user_agent` | `tx2assets/0.1 (local media research pipeline)` | YAML / `TX2ASSETS_WIKIMEDIA_USER_AGENT` | Descriptive `User-Agent` for Wikimedia API |
+| `wikimedia_user_agent` | `tx2assets/0.1 (https://github.com/tx2assets/tx2assets)` | YAML / `TX2ASSETS_WIKIMEDIA_USER_AGENT` | Descriptive `User-Agent` for Wikimedia API |
 | `youtube_max_queries_per_segment` | `1` | YAML / `TX2ASSETS_YOUTUBE_MAX_QUERIES_PER_SEGMENT` | Max queries per segment sent to YouTube |
 | `GEMINI_API_KEY` | `None` | `.env` / environment only | Required for live extraction (`--dry-run` works without it) |
 | `SEARCH_API_KEY` | `None` | `.env` / environment only | Tavily API key (optional; skipped if unset) |

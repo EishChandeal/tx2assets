@@ -7,8 +7,8 @@ from pathlib import Path
 import pytest
 
 from tx2assets.config import (
+    DEFAULT_ENABLED_SEARCH_PROVIDERS,
     DEFAULT_WIKIMEDIA_USER_AGENT,
-    KNOWN_SEARCH_PROVIDERS,
     ConfigError,
     SegmentationMode,
     load_config,
@@ -83,7 +83,7 @@ def test_defaults_applied_for_empty_yaml(tmp_path: Path, monkeypatch: pytest.Mon
     assert cfg.min_queries_per_segment == 2
     assert cfg.max_queries_per_segment == 5
     assert cfg.max_results_per_query == 5
-    assert cfg.enabled_search_providers == list(KNOWN_SEARCH_PROVIDERS)
+    assert cfg.enabled_search_providers == list(DEFAULT_ENABLED_SEARCH_PROVIDERS)
     assert cfg.search_cache_ttl_hours == 168
     assert cfg.wikimedia_user_agent == DEFAULT_WIKIMEDIA_USER_AGENT
     assert cfg.youtube_max_queries_per_segment == 1

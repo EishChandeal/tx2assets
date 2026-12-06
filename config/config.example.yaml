@@ -39,12 +39,12 @@ enabled_search_providers:
   - wikimedia
   - nasa
   - internet_archive
-  - loc
+  # - loc  # Opt-in: loc.gov currently gates automated requests behind an anti-bot challenge
 search_cache_ttl_hours: 168
 # Optional custom search cache directory (defaults to {root_dir}/.cache/search)
 # search_cache_dir: ./shared_search_cache
 # Wikimedia recommends a descriptive User-Agent with a contact email or repo URL
-wikimedia_user_agent: "tx2assets/0.1 (local media research pipeline)"
+wikimedia_user_agent: "tx2assets/0.1 (https://github.com/tx2assets/tx2assets)"
 youtube_max_queries_per_segment: 1
 provider_max_calls_per_run:
   tavily: 150
