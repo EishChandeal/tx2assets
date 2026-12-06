@@ -38,8 +38,8 @@ def test_live_fetch_mixed_urls_downloads_and_classifies_failures(tmp_path: Path)
                 queries=["Trieste"],
                 results=[
                     SearchResult(
-                        url="https://upload.wikimedia.org/wikipedia/commons/3/3c/Bathyscaphe_Trieste_1958.jpg",
-                        title="Trieste 1958",
+                        url="https://upload.wikimedia.org/wikipedia/commons/3/33/Bathyscaphe_Trieste_Piccard-Walsh.jpg",
+                        title="Trieste Piccard Walsh",
                         source_type=AssetType.IMAGE,
                         provider="wikimedia",
                         query="Trieste",

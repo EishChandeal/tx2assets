@@ -125,11 +125,14 @@ def download_article(
     except httpx.HTTPError as exc:
         return FetchOutcome.fail(FailureReason.OTHER, f"http_error: {exc}")
 
-    gate = classify_text_gate(html)
-    if gate is not None:
-        return FetchOutcome.fail(gate[0], gate[1])
-
     markdown = _extract_markdown(html, url)
+
+    # Check gate markers only when extracted content is short/empty so full articles
+    # that happen to mention words like "paywall" or "captcha" are never falsely rejected.
+    if len(markdown) < 400:
+        gate = classify_text_gate(html)
+        if gate is not None:
+            return FetchOutcome.fail(gate[0], gate[1])
 
     # Only fall back to Playwright on 200 OK pages that look like empty JS shells.
     if len(markdown) < _MIN_ARTICLE_CHARS and enable_playwright_fallback:

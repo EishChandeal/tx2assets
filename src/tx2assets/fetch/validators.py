@@ -34,7 +34,9 @@ _BOT_WALL_MARKERS: tuple[str, ...] = (
     "cf-browser-verification",
     "attention required! | cloudflare",
     "verify you are human",
-    "captcha",
+    "please complete the captcha",
+    "g-recaptcha",
+    "hcaptcha",
     "access denied",
 )
 _GEO_MARKERS: tuple[str, ...] = (

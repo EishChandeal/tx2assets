@@ -37,6 +37,9 @@ _TYPE_PRIORITY: tuple[AssetType, ...] = (
     AssetType.AUDIO,
     AssetType.OTHER,
 )
+# Authenticated/open media APIs return CDN download links explicitly for API clients
+# (for instance Pixabay's robots.txt blocks web crawlers on /get/ even for API links).
+_API_DIRECT_MEDIA_PROVIDERS: frozenset[str] = frozenset({"pixabay", "wikimedia", "nasa", "youtube"})
 
 
 class FetchStageError(Exception):
@@ -316,8 +319,10 @@ def run_fetch(
                     manifest.save(m_path)
                     continue
 
-                if classified.kind is not DownloadKind.UNSUPPORTED and not robots.is_allowed(
-                    candidate.url
+                if (
+                    classified.kind is not DownloadKind.UNSUPPORTED
+                    and candidate.provider not in _API_DIRECT_MEDIA_PROVIDERS
+                    and not robots.is_allowed(candidate.url)
                 ):
                     segment.unscraped.append(
                         UnscrapedItem(

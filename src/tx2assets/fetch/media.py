@@ -99,11 +99,21 @@ class YtDlpMediaDownloader:
         # Keep yt-dlp's *.part/*.ytdl temp files out of target_dir so crashes leave zero junk.
         staging_dir = Path(tempfile.mkdtemp(dir=target_dir, prefix=".tmp_ytdlp_"))
 
-        # Prefer a single progressive MP4 so ffmpeg is not required to merge DASH streams.
+        has_ffmpeg = shutil.which("ffmpeg") is not None
+        node_path = shutil.which("node")
+
         if asset_type is AssetType.AUDIO:
             fmt = "bestaudio[ext=m4a]/bestaudio/best"
+        elif has_ffmpeg:
+            fmt = (
+                "bestvideo[ext=mp4][height<=720]+bestaudio[ext=m4a]/best[ext=mp4][height<=720]/best"
+            )
         else:
-            fmt = "best[ext=mp4][height<=720]/best[height<=720]/best"
+            # Prefer a single progressive stream (e.g. YouTube itag 18) when ffmpeg is absent,
+            # falling back to video-only B-roll if no combined stream exists.
+            fmt = (
+                "best[ext=mp4][height<=720]/best[height<=720]/bestvideo[ext=mp4][height<=720]/best"
+            )
 
         ydl_opts: dict[str, Any] = {
             "format": fmt,
@@ -115,6 +125,11 @@ class YtDlpMediaDownloader:
             "max_filesize": self.max_bytes,
             "retries": 2,
         }
+        if has_ffmpeg:
+            ydl_opts["merge_output_format"] = "mp4"
+        if node_path:
+            ydl_opts["js_runtimes"] = {"node": {"path": node_path}}
+            ydl_opts["remote_components"] = ["ejs:github"]
 
         try:
             with yt_dlp.YoutubeDL(ydl_opts) as ydl:

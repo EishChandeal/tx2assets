@@ -287,3 +287,27 @@ def test_local_mock_server_articles_paywall_robots_and_playwright_fallback(
             playwright_renderer=lambda _u, _t: _GOOD_ARTICLE_HTML,
         )
         assert js_with_fallback.success is True
+
+
+def test_long_article_mentioning_captcha_is_not_falsely_blocked(tmp_path: Path) -> None:
+    long_html = (
+        "<html><head><script>var cfg='captcha';</script></head><body><article>"
+        "<h1>Bathyscaphe Trieste</h1>"
+        + ("<p>On January 23, 1960, Piccard and Walsh descended into Challenger Deep. </p>" * 12)
+        + "</article></body></html>"
+    )
+    client = httpx.Client(
+        transport=httpx.MockTransport(
+            lambda _req: httpx.Response(200, headers={"content-type": "text/html"}, text=long_html)
+        )
+    )
+    res = download_article(
+        "https://en.wikipedia.org/wiki/Trieste",
+        target_dir=tmp_path / "t_01",
+        index=1,
+        label="Trieste",
+        client=client,
+        user_agent="tx2assets",
+        max_bytes=1024 * 1024,
+    )
+    assert res.success is True
