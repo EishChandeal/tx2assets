@@ -2,7 +2,7 @@
 
 Turn video transcripts into structured asset manifests and per-segment media folders.
 
-> **Status:** Phase 2 complete (Segmentation, Entity Extraction, Query Generation & Multi-Provider Search); Phases 3 to 7 pending.
+> **Status:** Phase 3 complete (Segmentation, Entity Extraction, Query Generation, Multi-Provider Search & Fetching); Phases 4 to 7 pending.
 
 ---
 
@@ -111,6 +111,11 @@ Requires **Python 3.11+**.
 | `search_cache_ttl_hours` | `168` | YAML / `TX2ASSETS_SEARCH_CACHE_TTL_HOURS` | Disk cache TTL for search queries |
 | `wikimedia_user_agent` | `tx2assets/0.1 (https://github.com/tx2assets/tx2assets)` | YAML / `TX2ASSETS_WIKIMEDIA_USER_AGENT` | Descriptive `User-Agent` for Wikimedia API |
 | `youtube_max_queries_per_segment` | `1` | YAML / `TX2ASSETS_YOUTUBE_MAX_QUERIES_PER_SEGMENT` | Max queries per segment sent to YouTube |
+| `max_video_duration_s` | `600` | YAML / `TX2ASSETS_MAX_VIDEO_DURATION_S` | Max duration in seconds for downloaded videos |
+| `max_downloads_per_segment` | `12` | YAML / `TX2ASSETS_MAX_DOWNLOADS_PER_SEGMENT` | Max successful downloads kept per segment in Phase 3 |
+| `domain_min_delay_s` | `1.0` | YAML / `TX2ASSETS_DOMAIN_MIN_DELAY_S` | Minimum delay between requests to the same host |
+| `respect_robots_txt` | `true` | YAML / `TX2ASSETS_RESPECT_ROBOTS_TXT` | Respect site `robots.txt` rules before fetching |
+| `enable_playwright_fallback` | `false` | YAML / `TX2ASSETS_ENABLE_PLAYWRIGHT_FALLBACK` | Opt-in Playwright render for empty JS-only articles |
 | `GEMINI_API_KEY` | `None` | `.env` / environment only | Required for live extraction (`--dry-run` works without it) |
 | `SEARCH_API_KEY` | `None` | `.env` / environment only | Tavily API key (optional; skipped if unset) |
 | `YOUTUBE_API_KEY` | `None` | `.env` / environment only | YouTube Data API v3 key (optional; skipped if unset) |
@@ -131,6 +136,9 @@ python run.py fixtures/transcripts/medium.txt --root D:/video_projects --project
 
 # Phase 2 search stage on an existing project manifest (writes search_results.json + URL-only evidence.md)
 python run.py --stage search --root ./projects --project demo
+
+# Phase 3 fetch stage (downloads images, videos, and article markdown into {root}/{project}/{t_id}/)
+python run.py --stage fetch --root ./projects --project demo
 ```
 
 | Option | Description |
@@ -139,9 +147,10 @@ python run.py --stage search --root ./projects --project demo
 | `--root PATH` | Override `root_dir` from configuration |
 | `--project NAME` | Override `project_name` from configuration |
 | `--config PATH` | Path to YAML configuration file (defaults to `config/config.yaml` if present) |
-| `--stage {extract,search}` | Pipeline stage to execute (default: `extract`) |
+| `--stage {extract,search,fetch}` | Pipeline stage to execute (default: `extract`) |
 | `--segmentation {paragraph,sentence}` | Override segmentation mode |
 | `--no-cache` | Bypass cached search responses during `--stage search` |
+| `--retry-failed` | Retry previously unscraped URLs during `--stage fetch` |
 | `--verbose`, `-v` | Enable debug-level console logging |
 | `--dry-run` | Run planning/query generation without calling external APIs or creating `logs/` |
 | `--version` | Show package version and exit |
@@ -207,4 +216,5 @@ pytest -m live
 - **Phase 0 — Foundation & Setup:** Complete.
 - **Phase 1 — Segmentation & Entity Extraction:** Complete (paragraph/sentence segmenter, Gemini structured extraction with retries, `FakeLLMClient`, CLI extraction + `--dry-run`, golden labels, and eval/determinism scripts).
 - **Phase 2 — Query Generation & Search:** Complete (deterministic query builder, `SearchProvider` adapters for Tavily, YouTube, Pixabay, Wikimedia, NASA, Internet Archive, and Library of Congress, shared query-hash cache, rate limiter/quota guard, `search_results.json`, URL-only `evidence.md`, and `--stage search`). See [docs/learning/phase-2.md](docs/learning/phase-2.md) for a guided walkthrough.
-- **Phases 3–7:** Pending (downloading, ranking, license tagging, manifest finalization, and assembly handoff).
+- **Phase 3 — Fetching & Downloading:** Complete (URL classifier, `robots.txt` + domain throttling, atomic `.tmp` writes, streaming `httpx` image/media validation with magic bytes, isolated `yt-dlp` + NASA Asset API downloader, `trafilatura` Markdown extractor, per-item checkpointing, `unscraped` failure classification, and `--stage fetch`). See [docs/learning/phase-3.md](docs/learning/phase-3.md) for a guided walkthrough.
+- **Phases 4–7:** Pending (ranking, deduplication, license tagging, manifest finalization, and assembly handoff).
