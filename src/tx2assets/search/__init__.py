@@ -16,13 +16,34 @@ from tx2assets.search.base import (
     SearchResult,
     normalize_url_for_dedupe,
 )
+from tx2assets.search.cache import SearchCache
+from tx2assets.search.evidence import write_segment_evidence_urls
+from tx2assets.search.providers import build_providers
+from tx2assets.search.ratelimit import QuotaTracker, RateLimiter
+from tx2assets.search.runner import (
+    ProjectSearchResults,
+    SearchStageError,
+    SearchStageResult,
+    SegmentSearchResults,
+    run_search,
+)
 
 __all__ = [
+    "ProjectSearchResults",
+    "QuotaTracker",
+    "RateLimiter",
     "SearchAuthError",
+    "SearchCache",
     "SearchError",
     "SearchProvider",
     "SearchQuotaExceededError",
     "SearchRateLimitError",
     "SearchResult",
+    "SearchStageError",
+    "SearchStageResult",
+    "SegmentSearchResults",
+    "build_providers",
     "normalize_url_for_dedupe",
+    "run_search",
+    "write_segment_evidence_urls",
 ]

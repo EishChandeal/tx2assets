@@ -1,4 +1,10 @@
-"""Command-line interface for tx2assets."""
+"""Command-line interface for tx2assets.
+
+Role: Parse CLI flags, load configuration, configure logging, and run the
+requested pipeline stage (`extract` or `search`).
+Inputs: Command-line arguments (`transcript`, `--root`, `--project`, `--stage`, etc.).
+Outputs: Process exit code (`0` on success, non-zero on errors) and summary text.
+"""
 
 from __future__ import annotations
 
@@ -12,6 +18,14 @@ from tx2assets.config import AppConfig, ConfigError, load_config
 from tx2assets.extract import ExtractionError, ExtractionResult, run_extraction
 from tx2assets.llm import GeminiClient, LLMAuthError, LLMClient
 from tx2assets.logging_setup import setup_logging
+from tx2assets.search import (
+    RateLimiter,
+    SearchProvider,
+    SearchStageError,
+    SearchStageResult,
+    build_providers,
+    run_search,
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -22,8 +36,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "transcript",
+        nargs="?",
         type=Path,
-        help="Path to the input transcript text file.",
+        default=None,
+        help="Path to the input transcript text file (required for --stage extract).",
     )
     parser.add_argument(
         "--root",
@@ -45,7 +61,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--stage",
-        choices=("extract",),
+        choices=("extract", "search"),
         default="extract",
         help="Pipeline stage to execute (default: extract).",
     )
@@ -56,6 +72,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Override transcript segmentation mode (paragraph or sentence).",
     )
     parser.add_argument(
+        "--no-cache",
+        action="store_true",
+        help="Bypass cached search responses during the search stage.",
+    )
+    parser.add_argument(
         "--verbose",
         "-v",
         action="store_true",
@@ -64,7 +85,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--dry-run",
         action="store_true",
-        help="Segment transcript and write manifest without calling the LLM or creating logs.",
+        help="Run offline planning/query generation without external APIs or logs.",
     )
     parser.add_argument(
         "--version",
@@ -86,8 +107,13 @@ def create_llm_client(config: AppConfig) -> LLMClient:
     )
 
 
+def create_search_providers(config: AppConfig) -> list[SearchProvider]:
+    """Instantiate enabled Phase 2 search providers with a shared RateLimiter."""
+    return build_providers(config, rate_limiter=RateLimiter())
+
+
 def _format_summary(result: ExtractionResult, *, dry_run: bool) -> str:
-    """Format the CLI summary block."""
+    """Format the CLI extraction summary block."""
     lines = [
         "Extraction summary (dry-run):" if dry_run else "Extraction summary:",
         f"  Segments total     : {result.total_segments}",
@@ -101,20 +127,34 @@ def _format_summary(result: ExtractionResult, *, dry_run: bool) -> str:
     return "\n".join(lines)
 
 
-def main(argv: Sequence[str] | None = None) -> int:
-    """Run the tx2assets CLI."""
-    parser = build_parser()
-    args = parser.parse_args(argv)
-
-    try:
-        config = load_config(
-            args.config,
-            root_dir_override=args.root,
-            project_name_override=args.project,
-            segmentation_mode_override=args.segmentation,
+def _format_search_summary(result: SearchStageResult, *, dry_run: bool) -> str:
+    """Format the CLI Phase 2 search summary block."""
+    lines = [
+        "Search summary (dry-run):" if dry_run else "Search summary:",
+        f"  Segments total     : {result.total_segments}",
+        f"  Searched           : {result.searched_segments}",
+        f"  Skipped            : {result.skipped_segments}",
+        f"  Queries generated  : {result.total_queries}",
+    ]
+    if dry_run:
+        lines.append(f"  Estimated calls    : {result.estimated_network_calls}")
+    else:
+        lines.extend(
+            [
+                f"  Candidates found   : {result.total_candidates}",
+                f"  Cache hits         : {result.cache_hits}",
+                f"  Network calls      : {result.network_calls}",
+                f"  Provider errors    : {len(result.provider_errors)}",
+                f"  Search results     : {result.search_results_path}",
+            ]
         )
-    except ConfigError as exc:
-        print(f"Configuration error: {exc}", file=sys.stderr)
+    lines.append(f"  Manifest           : {result.manifest_path}")
+    return "\n".join(lines)
+
+
+def _run_extract_stage(args: argparse.Namespace, config: AppConfig) -> int:
+    if args.transcript is None:
+        print("Error: A transcript file path is required for --stage extract.", file=sys.stderr)
         return 1
 
     transcript_path: Path = args.transcript.expanduser()
@@ -156,13 +196,71 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
 
-    summary = _format_summary(result, dry_run=args.dry_run)
-    print(summary)
-
+    print(_format_summary(result, dry_run=args.dry_run))
     if result.all_batches_failed:
         logger.error("All %d extraction batch(es) failed.", result.total_batches)
         return 1
     return 0
+
+
+def _run_search_stage(args: argparse.Namespace, config: AppConfig) -> int:
+    logs_dir = None if args.dry_run else config.logs_dir
+    logger = setup_logging(logs_dir=logs_dir, verbose=args.verbose)
+    providers = create_search_providers(config)
+
+    if not providers and not args.dry_run:
+        print(
+            "Configuration error: No search providers could be initialized. "
+            "Check enabled_search_providers and API keys in .env.",
+            file=sys.stderr,
+        )
+        return 1
+
+    manifest_path = config.project_dir / "manifest.json"
+    logger.debug(
+        "Running stage=%s manifest=%s providers=%s use_cache=%s dry_run=%s",
+        args.stage,
+        manifest_path,
+        [p.name for p in providers],
+        not args.no_cache,
+        args.dry_run,
+    )
+
+    try:
+        result = run_search(
+            manifest_path,
+            config,
+            providers,
+            dry_run=args.dry_run,
+            use_cache=not args.no_cache,
+        )
+    except SearchStageError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+
+    print(_format_search_summary(result, dry_run=args.dry_run))
+    return 0
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Run the tx2assets CLI."""
+    parser = build_parser()
+    args = parser.parse_args(argv)
+
+    try:
+        config = load_config(
+            args.config,
+            root_dir_override=args.root,
+            project_name_override=args.project,
+            segmentation_mode_override=args.segmentation,
+        )
+    except ConfigError as exc:
+        print(f"Configuration error: {exc}", file=sys.stderr)
+        return 1
+
+    if args.stage == "search":
+        return _run_search_stage(args, config)
+    return _run_extract_stage(args, config)
 
 
 if __name__ == "__main__":

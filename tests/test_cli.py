@@ -259,3 +259,95 @@ def test_run_py_dry_run_entrypoint(tmp_path: Path) -> None:
     assert "Extraction summary (dry-run):" in result.stdout
     assert (out_root / "smoke" / "manifest.json").is_file()
     assert not (out_root / "smoke" / "logs").exists()
+
+
+def test_cli_stage_extract_requires_transcript(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    exit_code = main(["--root", str(tmp_path), "--project", "no_tx"])
+    assert exit_code == 1
+    assert "transcript file path is required" in capsys.readouterr().err
+
+
+def test_cli_stage_search_runs_on_existing_manifest(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from tx2assets.schema import Segment
+    from tx2assets.search.providers import FakeSearchProvider
+
+    proj_dir = tmp_path / "cli_search"
+    Manifest(
+        project="cli_search",
+        root=tmp_path.as_posix(),
+        segments=[
+            Segment(
+                id="t_01",
+                text="Jacques Piccard dove near Guam in 1960.",
+                entities=Entities(people=["Jacques Piccard"], places=["Guam"], dates=["1960"]),
+                visual_intent=["archival photo"],
+                asset_location=(proj_dir / "t_01").as_posix(),
+            )
+        ],
+    ).save(proj_dir / "manifest.json")
+
+    fake_provider = FakeSearchProvider("wikimedia")
+    monkeypatch.setattr("tx2assets.cli.create_search_providers", lambda _c: [fake_provider])
+
+    exit_code = main(
+        ["--stage", "search", "--root", str(tmp_path), "--project", "cli_search", "--no-cache"]
+    )
+
+    assert exit_code == 0
+    out = capsys.readouterr().out
+    assert "Search summary:" in out
+    assert "Candidates found" in out
+    assert (proj_dir / "t_01" / "evidence.md").is_file()
+    assert (proj_dir / "search_results.json").is_file()
+
+
+def test_cli_stage_search_dry_run_skips_network_and_logs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from tx2assets.schema import Segment
+    from tx2assets.search.providers import FakeSearchProvider
+
+    proj_dir = tmp_path / "cli_dry_search"
+    Manifest(
+        project="cli_dry_search",
+        root=tmp_path.as_posix(),
+        segments=[
+            Segment(
+                id="t_01",
+                text="Neil Armstrong landed Apollo 11 in 1969.",
+                entities=Entities(people=["Neil Armstrong"], events=["Apollo 11"], dates=["1969"]),
+                visual_intent=["moon photo"],
+                asset_location=(proj_dir / "t_01").as_posix(),
+            )
+        ],
+    ).save(proj_dir / "manifest.json")
+
+    fake_provider = FakeSearchProvider("wikimedia")
+    monkeypatch.setattr("tx2assets.cli.create_search_providers", lambda _c: [fake_provider])
+
+    exit_code = main(
+        ["--stage", "search", "--root", str(tmp_path), "--project", "cli_dry_search", "--dry-run"]
+    )
+
+    assert exit_code == 0
+    assert fake_provider.calls == []
+    assert not (proj_dir / "logs").exists()
+    assert not (proj_dir / "t_01").exists()
+    assert "Search summary (dry-run):" in capsys.readouterr().out
+
+
+def test_cli_stage_search_missing_manifest_returns_nonzero(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from tx2assets.search.providers import FakeSearchProvider
+
+    monkeypatch.setattr(
+        "tx2assets.cli.create_search_providers", lambda _c: [FakeSearchProvider("wikimedia")]
+    )
+    exit_code = main(["--stage", "search", "--root", str(tmp_path), "--project", "missing_proj"])
+    assert exit_code == 1
+    assert "Manifest not found" in capsys.readouterr().err
