@@ -6,6 +6,102 @@ Turn video transcripts into structured asset manifests and per-segment media fol
 
 ---
 
+## Quick Start (Step-by-Step Tutorial)
+
+Go from a raw video script to organized, verified media folders in 6 short steps:
+
+### 1. Clone and install (Python 3.11+)
+
+```powershell
+# Windows (PowerShell)
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -e ".[dev]"
+```
+
+```bash
+# macOS / Linux
+python -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+```
+
+### 2. Copy the config templates and add your API key
+
+```bash
+cp .env.example .env
+cp config/config.example.yaml config/config.yaml
+```
+
+Open `.env` and add your free or paid [Google AI Studio](https://aistudio.google.com/app/apikey) key:
+
+```dotenv
+GEMINI_API_KEY=your-gemini-key-here
+# Optional (unlocks extra search providers; Wikimedia, NASA, and Internet Archive need no key):
+SEARCH_API_KEY=your-tavily-key-here
+YOUTUBE_API_KEY=your-youtube-key-here
+PIXABAY_API_KEY=your-pixabay-key-here
+```
+
+### 3. Prepare your video script
+
+Save your narration/transcript as a plain UTF-8 `.txt` file (for example, `my_script.txt`). Separate scenes or paragraphs with a blank line—each block becomes a segment (`t_01`, `t_02`, …):
+
+```text
+On January 23, 1960, two men climbed inside a cramped steel sphere off the coast of Guam.
+
+The vessel was the bathyscaphe Trieste, designed by Dr. Auguste Piccard.
+```
+
+*(You can also try one of the bundled samples like `fixtures/transcripts/short.txt`.)*
+
+### 4. Preview with a free dry run (no API calls, no files written)
+
+```bash
+python run.py my_script.txt --stage all --root ./projects --project my_video --dry-run --no-llm
+```
+
+This checks your script and prints how many segments, Gemini batches, and search providers will run.
+
+### 5. Run the full pipeline
+
+```bash
+python run.py my_script.txt --stage all --root ./projects --project my_video
+```
+
+What happens automatically:
+1. **`extract`** — Splits your script and extracts named entities + visual intent with Gemini.
+2. **`search`** — Builds search queries and gathers candidate URLs across enabled providers.
+3. **`fetch`** — Downloads images, videos, audio, and readable Markdown articles (skipping watermarked stock previews and respecting `robots.txt`).
+4. **`rank`** — Removes duplicates, tags licenses, scores relevance, and keeps the top assets per segment.
+5. **`finalize`** — Writes per-segment `evidence.md` tables, generates a project `README.md`, and validates all files and SHA-256 hashes.
+
+> **Tips:**
+> - **Resuming / re-ranking:** If a run is interrupted (`Ctrl-C` exits cleanly) or you want to re-run from a later step, use the printed resume command, e.g. `python run.py --stage all --from-stage fetch --root ./projects --project my_video`.
+> - **Sentence-level splitting:** Add `--segmentation sentence` to split each sentence into its own segment.
+> - **Offline ranking:** Add `--no-llm` to skip Gemini during `rank` and use heuristic scoring.
+> - **Fresh overwrite:** Existing populated projects are protected; pass `--force` to reset and re-extract from scratch.
+
+### 6. Use your outputs
+
+Open `projects/my_video/`:
+
+```text
+projects/my_video/
+├── README.md            # Human summary: totals, license mix, segment links, warnings
+├── manifest.json        # Machine-readable index for downstream video assembly
+├── search_results.json  # Raw search candidates from enabled providers
+├── t_01/
+│   ├── evidence.md      # Kept assets, unscraped/rejected URLs, and extra candidates
+│   ├── 01_....jpg       # Downloaded & ranked media for segment t_01
+│   └── ...
+└── .rejected/           # Archived overflow from ranking (excluded from final cut)
+```
+
+Start with `README.md` to review coverage and any `unknown` license warnings, then hand `manifest.json` + the `t_XX/` folders to your editor or video-assembly tool.
+
+---
+
 ## Pipeline Overview
 
 `tx2assets` takes a raw video transcript, splits it into sequential segments (`t_01`, `t_02`, ...), extracts named entities and visual intent with the Google Gemini API, generates targeted search queries, finds and downloads relevant media assets (images, video, audio, and reference articles), and writes a validated `manifest.json` (`schema_version: "1.0"`) alongside per-segment asset directories so a downstream video-assembly agent can assemble the final cut.
