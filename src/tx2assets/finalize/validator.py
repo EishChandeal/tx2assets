@@ -555,6 +555,7 @@ def validate_project(
         )
 
     checked_files = 0
+    seen_sha_by_segment: dict[str, str] = {}
     for segment in manifest.segments:
         if segment.skip:
             _validate_skipped_segment(segment, config, issues)
@@ -568,6 +569,25 @@ def validate_project(
                 require_docs=require_docs,
                 orphan_is_error=orphan_is_error,
             )
+            for asset in segment.assets:
+                if not asset.sha256:
+                    continue
+                digest = asset.sha256.lower()
+                first_seg = seen_sha_by_segment.get(digest)
+                if first_seg is None:
+                    seen_sha_by_segment[digest] = segment.id
+                elif first_seg != segment.id:
+                    issues.append(
+                        ValidationIssue(
+                            severity=Severity.WARNING,
+                            code="duplicate_across_segments",
+                            segment_id=segment.id,
+                            path=asset.file,
+                            message=(
+                                f"Asset matches SHA-256 already kept in segment {first_seg!r}."
+                            ),
+                        )
+                    )
 
     return ValidationReport(
         project=manifest.project,

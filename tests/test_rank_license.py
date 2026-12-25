@@ -36,6 +36,12 @@ from tx2assets.rank.license import license_bonus, normalize_license
             "https://archive.org/details/2",
             "cc_by_4.0",
         ),
+        (
+            "internet_archive",
+            "https://www.usa.gov/government-works",
+            "https://archive.org/details/3",
+            "public_domain",
+        ),
         ("tavily", None, "https://www.britannica.com/science/Trieste", "unknown"),
         ("youtube", None, "https://www.youtube.com/watch?v=abc", "unknown"),
         (None, None, "https://randomsite.example/photo.jpg", "unknown"),

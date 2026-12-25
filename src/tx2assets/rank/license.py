@@ -67,6 +67,7 @@ def normalize_license(
 
         if (
             "creativecommons.org/publicdomain/mark" in hint_low
+            or "usa.gov/government-works" in hint_low
             or "public domain" in hint_low
             or hint_low.startswith("pd-")
             or hint_low == "pd"

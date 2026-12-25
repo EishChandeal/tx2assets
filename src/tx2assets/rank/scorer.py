@@ -73,7 +73,9 @@ SCORING SCALE (`relevance` between 0.0 and 1.0):
 - 0.80 - 1.00: Directly depicts or documents the exact people, event, place, or scene.
 - 0.50 - 0.79: Clearly relevant historical/contextual match or strong atmospheric B-roll.
 - 0.25 - 0.49: Tangentially related or generic background visual.
-- 0.00 - 0.24: Off-topic, false keyword collision (modern product sharing one word), or useless.
+- 0.00 - 0.24: Off-topic, false keyword collision (modern product sharing one word),
+  watermarked stock-preview page, generic forum/Q&A thread (unless quoting a primary
+  source), or useless.
 
 ROLES (`role`):
 - "evidence": archival photos, maps, diagrams, documents, or articles directly proving facts/events.

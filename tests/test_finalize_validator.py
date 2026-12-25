@@ -254,3 +254,58 @@ def test_require_docs_reports_missing_readme_and_evidence(tmp_path: Path) -> Non
     report = validate_project(m_path, cfg, require_docs=True)
     err_codes = {i.code for i in report.errors}
     assert {"missing_project_readme", "missing_evidence_md"} <= err_codes
+
+
+def test_warns_on_duplicate_sha256_across_segments(tmp_path: Path) -> None:
+    cfg = load_config(root_dir_override=tmp_path, project_name_override="xseg_dup")
+    payload = b"shared archival photo bytes"
+    digest = _sha256(payload)
+    for seg_id in ("t_01", "t_02"):
+        seg_dir = cfg.project_dir / seg_id
+        seg_dir.mkdir(parents=True)
+        (seg_dir / "shared.jpg").write_bytes(payload)
+
+    m_path = Manifest(
+        project="xseg_dup",
+        root=tmp_path.as_posix(),
+        segments=[
+            Segment(
+                id="t_01",
+                text="First mention.",
+                asset_location=(cfg.project_dir / "t_01").as_posix(),
+                assets=[
+                    Asset(
+                        file="shared.jpg",
+                        type=AssetType.IMAGE,
+                        source_url="https://ex.org/a.jpg",
+                        license="public_domain",
+                        relevance=0.9,
+                        role=AssetRole.EVIDENCE,
+                        sha256=digest,
+                    )
+                ],
+            ),
+            Segment(
+                id="t_02",
+                text="Second mention.",
+                asset_location=(cfg.project_dir / "t_02").as_posix(),
+                assets=[
+                    Asset(
+                        file="shared.jpg",
+                        type=AssetType.IMAGE,
+                        source_url="https://ex.org/b.jpg",
+                        license="public_domain",
+                        relevance=0.85,
+                        role=AssetRole.EVIDENCE,
+                        sha256=digest,
+                    )
+                ],
+            ),
+        ],
+    ).save(cfg.project_dir / "manifest.json")
+
+    report = validate_project(m_path, cfg)
+    assert report.ok
+    assert any(
+        i.code == "duplicate_across_segments" and i.segment_id == "t_02" for i in report.warnings
+    )
