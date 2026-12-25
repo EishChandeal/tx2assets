@@ -2,7 +2,7 @@
 
 Turn video transcripts into structured asset manifests and per-segment media folders.
 
-> **Status:** Phase 6 complete (Full Pipeline Orchestration CLI); Phase 7 pending.
+> **Status:** Phase 7 complete — all pipeline phases implemented and hardened (`v0.1.0`).
 
 ---
 
@@ -16,7 +16,7 @@ Turn video transcripts into structured asset manifests and per-segment media fol
 tx2assets/
 ├── .github/workflows/ci.yml      # GitHub Actions (Python 3.11 & 3.12 lint + offline tests)
 ├── config/config.example.yaml    # Sample YAML configuration
-├── docs/learning/                # Guided walkthroughs (phase-2.md to phase-6.md)
+├── docs/learning/                # Guided walkthroughs (phase-2.md to phase-7.md)
 ├── fixtures/
 │   ├── golden/short.expected.json
 │   └── transcripts/              # Sample transcripts (short, medium, long)
@@ -274,4 +274,4 @@ pytest -m live
 - **Phase 4 — Ranking, Dedupe & License Tagging:** Complete (SHA-256 + dual `phash`/`dhash` deduplication, 3-tier license normalization, batched Gemini + heuristic relevance scoring, `AssetRole` assignment, visual-first capping, `.rejected/` archiving for idempotent reruns, and `--stage rank`). See [docs/learning/phase-4.md](docs/learning/phase-4.md) for a guided walkthrough.
 - **Phase 5 — Final Evidence, Project README & Consistency Validation:** Complete (escaped per-segment `evidence.md` tables with collapsible unfetched search candidates, deterministic project `README.md`, streaming `hashlib.file_digest` read-only validator, `--stage finalize`, and `--strict`). See [docs/learning/phase-5.md](docs/learning/phase-5.md) for a guided walkthrough.
 - **Phase 6 — Full Pipeline Orchestration CLI:** Complete (`pipeline.py` orchestrator, upfront preflight checks, single-init provider reuse, overwrite guard + `--force` stale reset, read-only `--dry-run` planning, `KeyboardInterrupt` resume hints, `--stage all`, `--from-stage`, and `--until-stage`). See [docs/learning/phase-6.md](docs/learning/phase-6.md) for a guided walkthrough.
-- **Phase 7:** Pending (real-world hardening).
+- **Phase 7 — Real-World Hardening:** Complete (clock-time query filtering, watermarked stock-domain blocking, `usa.gov/government-works` public-domain license mapping, tightened scorer prompt, cross-segment SHA-256 duplicate warnings, unified atomic writers, universal Ctrl-C exit `130`, Playwright fallback resilience tests, and `long.txt` `t_100+` scale testing). See [docs/learning/phase-7.md](docs/learning/phase-7.md) for a guided walkthrough.
