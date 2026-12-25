@@ -200,3 +200,55 @@ def test_rank_runner_filters_low_relevance_and_dry_run_touches_nothing(tmp_path:
     assert live.manifest.segments[0].assets[0].license == "unknown"
     assert live.manifest.segments[0].rejected[0].reason == "low_relevance"
     assert not (seg_dir / "junk.md").exists()
+
+
+def test_rank_runner_skips_weak_deferred_articles_during_backfill(tmp_path: Path) -> None:
+    """Articles past max_articles_per_segment only backfill when relevance >= 0.5."""
+    from tx2assets.rank.scorer import AssetScore
+    from tx2assets.schema import AssetRole
+
+    cfg = load_config(root_dir_override=tmp_path, project_name_override="rank_backfill").model_copy(
+        update={
+            "max_assets_per_segment": 6,
+            "max_articles_per_segment": 2,
+            "min_relevance_score": 0.25,
+        }
+    )
+    seg_dir = cfg.project_dir / "t_01"
+    seg_dir.mkdir(parents=True)
+
+    scores = [0.9, 0.85, 0.65, 0.30, 0.25]
+    assets: list[Asset] = []
+    for i, _ in enumerate(scores):
+        fname = f"art_{i}.md"
+        (seg_dir / fname).write_text(f"Article body {i}.", encoding="utf-8")
+        assets.append(
+            Asset(file=fname, type=AssetType.ARTICLE, source_url=f"https://ex.org/art_{i}")
+        )
+
+    class _FixedScorer:
+        def score_segments(self, inputs):
+            return {
+                inp.segment.id: [
+                    AssetScore(relevance=val, role=AssetRole.EVIDENCE) for val in scores
+                ]
+                for inp in inputs
+            }
+
+    m_path = Manifest(
+        project="rank_backfill",
+        root=tmp_path.as_posix(),
+        segments=[
+            Segment(
+                id="t_01",
+                text="Example segment.",
+                asset_location=seg_dir.as_posix(),
+                assets=assets,
+            )
+        ],
+    ).save(cfg.project_dir / "manifest.json")
+
+    res = run_rank(m_path, cfg, scorer=_FixedScorer())
+    kept_files = [a.file for a in res.manifest.segments[0].assets]
+    assert kept_files == ["art_0.md", "art_1.md", "art_2.md"]
+    assert res.rejected_by_reason == {"low_relevance": 2}

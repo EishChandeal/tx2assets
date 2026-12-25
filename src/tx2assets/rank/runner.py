@@ -176,12 +176,19 @@ def _select_top_assets(
         if asset.type is AssetType.ARTICLE:
             article_count += 1
 
-    # Backfill empty slots with deferred articles only when not enough visuals exist.
+    # Backfill empty slots with deferred articles only when visuals are scarce AND
+    # the article meets a stronger relevance floor so weak off-topic hits don't dilute a segment.
+    backfill_floor = max(config.min_relevance_score, 0.5)
     for art in deferred_articles:
-        if len(kept) < cap:
+        if len(kept) < cap and (art.relevance or 0.0) >= backfill_floor:
             kept.append(art)
         else:
-            rejected.append((art, "exceeded_segment_cap"))
+            reason = (
+                "low_relevance"
+                if len(kept) < cap and (art.relevance or 0.0) < backfill_floor
+                else "exceeded_segment_cap"
+            )
+            rejected.append((art, reason))
 
     return kept, rejected
 
