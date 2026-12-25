@@ -20,6 +20,13 @@ from tx2assets.fetch import FetchStageError, FetchStageResult, run_fetch
 from tx2assets.finalize import FinalizeStageError, FinalizeStageResult, run_finalize
 from tx2assets.llm import GeminiClient, LLMAuthError, LLMClient
 from tx2assets.logging_setup import setup_logging
+from tx2assets.pipeline import (
+    PIPELINE_STAGES,
+    PipelineError,
+    PipelineResult,
+    build_resume_command,
+    run_pipeline,
+)
 from tx2assets.rank import (
     GeminiRelevanceScorer,
     HeuristicRelevanceScorer,
@@ -71,9 +78,26 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--stage",
-        choices=("extract", "search", "fetch", "rank", "finalize"),
+        choices=(*PIPELINE_STAGES, "all"),
         default="extract",
-        help="Pipeline stage to execute (default: extract).",
+        help="Pipeline stage to execute, or 'all' for full orchestration (default: extract).",
+    )
+    parser.add_argument(
+        "--from-stage",
+        choices=PIPELINE_STAGES,
+        default=None,
+        help="Start stage when running --stage all.",
+    )
+    parser.add_argument(
+        "--until-stage",
+        choices=PIPELINE_STAGES,
+        default=None,
+        help="Stop stage (inclusive) when running --stage all.",
+    )
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="Allow --stage all to reset stale outputs and overwrite an existing manifest.",
     )
     parser.add_argument(
         "--segmentation",
@@ -271,6 +295,53 @@ def _format_finalize_summary(result: FinalizeStageResult, *, verbose: bool = Fal
     return "\n".join(lines)
 
 
+def _format_pipeline_summary(
+    result: PipelineResult,
+    config: AppConfig,
+    *,
+    transcript_path: Path | None = None,
+    config_path: Path | None = None,
+    until_stage: str | None = None,
+    use_cache: bool = True,
+    retry_failed: bool = False,
+    no_llm: bool = False,
+    strict: bool = False,
+) -> str:
+    """Format the unified Phase 6 multi-stage pipeline summary block."""
+    header = "Pipeline summary (dry-run):" if result.dry_run else "Pipeline summary:"
+    lines = [header]
+    for outcome in result.stages:
+        timing = "" if result.dry_run else f" ({outcome.duration_s:.2f}s)"
+        detail = f" — {outcome.summary}" if outcome.summary else ""
+        lines.append(f"  {outcome.stage:<9}: {outcome.status.value:<9}{timing}{detail}")
+        if outcome.error:
+            lines.append(f"             error: {outcome.error}")
+    if not result.dry_run:
+        lines.append(f"  Total elapsed      : {result.total_duration_s:.2f}s")
+    if result.finalize is not None:
+        fin = result.finalize
+        lines.append(f"  Project README     : {fin.readme_path}")
+        lines.append(
+            f"  Validation         : {len(fin.report.errors)} error(s), "
+            f"{len(fin.report.warnings)} warning(s)"
+        )
+    lines.append(f"  Manifest           : {result.manifest_path}")
+    if result.failed_stage is not None:
+        resume_cmd = build_resume_command(
+            result.failed_stage,
+            config,
+            transcript_path=transcript_path,
+            config_path=config_path,
+            until_stage=until_stage,
+            use_cache=use_cache,
+            retry_failed=retry_failed,
+            no_llm=no_llm,
+            strict=strict,
+        )
+        lines.append(f"  Resume command     : {resume_cmd}")
+    return "\n".join(lines)
+
+
 def _run_extract_stage(args: argparse.Namespace, config: AppConfig) -> int:
     if args.transcript is None:
         print("Error: A transcript file path is required for --stage extract.", file=sys.stderr)
@@ -453,6 +524,66 @@ def _run_finalize_stage(args: argparse.Namespace, config: AppConfig) -> int:
     return 0
 
 
+def _run_pipeline_stage(args: argparse.Namespace, config: AppConfig) -> int:
+    logs_dir = None if args.dry_run else config.logs_dir
+    setup_logging(logs_dir=logs_dir, verbose=args.verbose)
+    last_started: list[str] = [args.from_stage or PIPELINE_STAGES[0]]
+
+    def _track_stage(stage_name: str) -> None:
+        last_started[0] = stage_name
+
+    try:
+        result = run_pipeline(
+            config,
+            transcript_path=args.transcript,
+            from_stage=args.from_stage,
+            until_stage=args.until_stage,
+            dry_run=args.dry_run,
+            force=args.force,
+            use_cache=not args.no_cache,
+            retry_failed=args.retry_failed,
+            no_llm=args.no_llm,
+            strict=args.strict,
+            providers_factory=create_search_providers,
+            on_stage_start=_track_stage,
+        )
+    except PipelineError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        resume_cmd = build_resume_command(
+            last_started[0],
+            config,
+            transcript_path=args.transcript,
+            config_path=args.config,
+            until_stage=args.until_stage,
+            use_cache=not args.no_cache,
+            retry_failed=args.retry_failed,
+            no_llm=args.no_llm,
+            strict=args.strict,
+        )
+        print(
+            f"\nInterrupted during stage '{last_started[0]}'. Resume with: {resume_cmd}",
+            file=sys.stderr,
+        )
+        return 130
+
+    print(
+        _format_pipeline_summary(
+            result,
+            config,
+            transcript_path=args.transcript,
+            config_path=args.config,
+            until_stage=args.until_stage,
+            use_cache=not args.no_cache,
+            retry_failed=args.retry_failed,
+            no_llm=args.no_llm,
+            strict=args.strict,
+        )
+    )
+    return 0 if result.ok else 1
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the tx2assets CLI."""
     parser = build_parser()
@@ -469,6 +600,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"Configuration error: {exc}", file=sys.stderr)
         return 1
 
+    if (args.from_stage or args.until_stage or args.force) and args.stage != "all":
+        print(
+            "Error: --from-stage, --until-stage, and --force can only be used with --stage all.",
+            file=sys.stderr,
+        )
+        return 1
+
+    if args.stage == "all":
+        return _run_pipeline_stage(args, config)
     if args.stage == "search":
         return _run_search_stage(args, config)
     if args.stage == "fetch":

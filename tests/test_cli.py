@@ -534,3 +534,72 @@ def test_cli_stage_finalize_dry_run_strict_and_errors(
     err_code = main(["--stage", "finalize", "--root", str(tmp_path), "--project", "cli_fin"])
     assert err_code == 1
     assert "missing_asset_file" in capsys.readouterr().out
+
+
+def test_cli_stage_all_dry_run_flag_guards_and_interrupt(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    tx = tmp_path / "tx.txt"
+    tx.write_text("Jacques Piccard dove off Guam in 1960.", encoding="utf-8")
+
+    # Stage-range flags without --stage all fail fast.
+    bad = main(["--stage", "search", "--from-stage", "search", "--root", str(tmp_path)])
+    assert bad == 1
+    assert "--stage all" in capsys.readouterr().err
+
+    # Invalid range fails fast.
+    bad_range = main(
+        [
+            str(tx),
+            "--stage",
+            "all",
+            "--from-stage",
+            "rank",
+            "--until-stage",
+            "search",
+            "--root",
+            str(tmp_path),
+        ]
+    )
+    assert bad_range == 1
+    assert "comes after" in capsys.readouterr().err
+
+    # Dry-run succeeds with zero disk writes.
+    dry = main(
+        [
+            str(tx),
+            "--stage",
+            "all",
+            "--root",
+            str(tmp_path),
+            "--project",
+            "cli_all_dry",
+            "--dry-run",
+            "--no-llm",
+        ]
+    )
+    assert dry == 0
+    assert "Pipeline summary (dry-run):" in capsys.readouterr().out
+    assert not (tmp_path / "cli_all_dry").exists()
+
+    # KeyboardInterrupt prints exact resume stage and exits 130.
+    def _interrupt(*args, **kwargs):
+        kwargs["on_stage_start"]("fetch")
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr("tx2assets.cli.run_pipeline", _interrupt)
+    interrupted = main(
+        [
+            str(tx),
+            "--stage",
+            "all",
+            "--root",
+            str(tmp_path),
+            "--project",
+            "cli_int",
+        ]
+    )
+    assert interrupted == 130
+    err = capsys.readouterr().err
+    assert "stage 'fetch'" in err
+    assert "--from-stage fetch" in err
