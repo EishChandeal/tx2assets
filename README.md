@@ -2,7 +2,7 @@
 
 Turn video transcripts into structured asset manifests and per-segment media folders.
 
-> **Status:** Phase 4 complete (Extraction, Search, Fetching, Ranking, Dedupe & License Tagging); Phases 5 to 7 pending.
+> **Status:** Phase 5 complete (Extraction, Search, Fetching, Ranking, Final Evidence, README & Validation); Phases 6 to 7 pending.
 
 ---
 
@@ -16,6 +16,7 @@ Turn video transcripts into structured asset manifests and per-segment media fol
 tx2assets/
 ├── .github/workflows/ci.yml      # GitHub Actions (Python 3.11 & 3.12 lint + offline tests)
 ├── config/config.example.yaml    # Sample YAML configuration
+├── docs/learning/                # Guided walkthroughs (phase-2.md to phase-5.md)
 ├── fixtures/
 │   ├── golden/short.expected.json
 │   └── transcripts/              # Sample transcripts (short, medium, long)
@@ -29,12 +30,41 @@ tx2assets/
 │   ├── segmenter.py              # Paragraph & sentence transcript segmenter
 │   ├── prompts.py                # System prompt + delimited user prompt builder
 │   ├── extract.py                # Segmented batch extraction & manifest writer
+│   ├── query_builder.py          # Deterministic entity & visual-intent query builder
 │   ├── logging_setup.py          # Console + rotating file logger
-│   ├── cli.py                    # argparse CLI entrypoint
-│   └── llm/
-│       ├── base.py               # LLMClient protocol, extraction schemas, errors
-│       ├── gemini.py             # Google Gemini client (google-genai) with retries
-│       └── fake.py               # Deterministic FakeLLMClient for tests
+│   ├── cli.py                    # argparse CLI entrypoint (extract/search/fetch/rank/finalize)
+│   ├── llm/
+│   │   ├── base.py               # LLMClient protocol, extraction schemas, errors
+│   │   ├── gemini.py             # Google Gemini client (google-genai) with retries
+│   │   └── fake.py               # Deterministic FakeLLMClient for tests
+│   ├── search/
+│   │   ├── base.py               # SearchProvider protocol & SearchResult models
+│   │   ├── cache.py              # Shared query-hash disk cache
+│   │   ├── evidence.py           # URL-only per-segment evidence.md writer
+│   │   ├── ratelimit.py          # Per-provider rate limiter & quota guard
+│   │   ├── runner.py             # Phase 2 search stage runner
+│   │   └── providers/            # Tavily, YouTube, Pixabay, Wikimedia, NASA, IA, LoC, fake
+│   ├── fetch/
+│   │   ├── article.py            # trafilatura Markdown extractor (+ optional Playwright)
+│   │   ├── atomic.py             # Filename sanitization & atomic .tmp writes
+│   │   ├── classifier.py         # URL + hint download-kind classifier
+│   │   ├── image.py              # Streaming httpx image/direct-media downloader
+│   │   ├── media.py              # NASA Asset API & isolated yt-dlp downloader
+│   │   ├── result.py             # FetchOutcome dataclass
+│   │   ├── robots.py             # robots.txt checker & per-domain rate limiter
+│   │   ├── runner.py             # Resumable Phase 3 fetch runner & diversity scheduler
+│   │   └── validators.py         # Magic-byte sniffing & FailureReason classification
+│   ├── rank/
+│   │   ├── dedupe.py             # SHA-256 & dual phash/dhash deduplication
+│   │   ├── license.py            # 3-tier conservative license normalizer
+│   │   ├── runner.py             # Phase 4 rank runner & .rejected/ archiving
+│   │   └── scorer.py             # Batched Gemini & heuristic relevance scorers
+│   └── finalize/
+│       ├── evidence.py           # Full per-segment evidence.md table writer
+│       ├── markdown.py           # Safe Markdown cell/link/URL escaping helpers
+│       ├── readme.py             # Deterministic project-level README.md writer
+│       ├── runner.py             # Phase 5 finalize runner
+│       └── validator.py          # Streaming read-only manifest/disk consistency validator
 ├── tests/                        # Unit, mocked, CLI, fixture, and @pytest.mark.live tests
 ├── run.py                        # Thin wrapper calling tx2assets.cli.main
 ├── .env.example                  # Sample environment variables (API keys)
@@ -148,6 +178,9 @@ python run.py --stage fetch --root ./projects --project demo
 
 # Phase 4 rank stage (dedupes, normalizes licenses, scores relevance, and caps assets per segment)
 python run.py --stage rank --root ./projects --project demo
+
+# Phase 5 finalize stage (writes full evidence.md tables, project README.md, and validates consistency)
+python run.py --stage finalize --root ./projects --project demo
 ```
 
 | Option | Description |
@@ -156,11 +189,12 @@ python run.py --stage rank --root ./projects --project demo
 | `--root PATH` | Override `root_dir` from configuration |
 | `--project NAME` | Override `project_name` from configuration |
 | `--config PATH` | Path to YAML configuration file (defaults to `config/config.yaml` if present) |
-| `--stage {extract,search,fetch,rank}` | Pipeline stage to execute (default: `extract`) |
+| `--stage {extract,search,fetch,rank,finalize}` | Pipeline stage to execute (default: `extract`) |
 | `--segmentation {paragraph,sentence}` | Override segmentation mode |
 | `--no-cache` | Bypass cached search responses during `--stage search` |
 | `--retry-failed` | Retry previously unscraped URLs during `--stage fetch` |
 | `--no-llm` | Use offline heuristic scoring instead of Gemini during `--stage rank` |
+| `--strict` | Treat validation warnings as errors during `--stage finalize` |
 | `--verbose`, `-v` | Enable debug-level console logging |
 | `--dry-run` | Run planning/query generation without calling external APIs or creating `logs/` |
 | `--version` | Show package version and exit |
@@ -228,4 +262,5 @@ pytest -m live
 - **Phase 2 — Query Generation & Search:** Complete (deterministic query builder, `SearchProvider` adapters for Tavily, YouTube, Pixabay, Wikimedia, NASA, Internet Archive, and Library of Congress, shared query-hash cache, rate limiter/quota guard, `search_results.json`, URL-only `evidence.md`, and `--stage search`). See [docs/learning/phase-2.md](docs/learning/phase-2.md) for a guided walkthrough.
 - **Phase 3 — Fetching & Downloading:** Complete (URL classifier, `robots.txt` + domain throttling, atomic `.tmp` writes, streaming `httpx` image/media validation with magic bytes, isolated `yt-dlp` + NASA Asset API downloader, `trafilatura` Markdown extractor, per-item checkpointing, `unscraped` failure classification, and `--stage fetch`). See [docs/learning/phase-3.md](docs/learning/phase-3.md) for a guided walkthrough.
 - **Phase 4 — Ranking, Dedupe & License Tagging:** Complete (SHA-256 + dual `phash`/`dhash` deduplication, 3-tier license normalization, batched Gemini + heuristic relevance scoring, `AssetRole` assignment, visual-first capping, `.rejected/` archiving for idempotent reruns, and `--stage rank`). See [docs/learning/phase-4.md](docs/learning/phase-4.md) for a guided walkthrough.
-- **Phases 5–7:** Pending (README & final evidence generation, consistency validation, full orchestration CLI, and real-world hardening).
+- **Phase 5 — Final Evidence, Project README & Consistency Validation:** Complete (escaped per-segment `evidence.md` tables with collapsible unfetched search candidates, deterministic project `README.md`, streaming `hashlib.file_digest` read-only validator, `--stage finalize`, and `--strict`). See [docs/learning/phase-5.md](docs/learning/phase-5.md) for a guided walkthrough.
+- **Phases 6–7:** Pending (full orchestration CLI and real-world hardening).
