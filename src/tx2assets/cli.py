@@ -1,7 +1,7 @@
 """Command-line interface for tx2assets.
 
 Role: Parse CLI flags, load configuration, configure logging, and run the
-requested pipeline stage (`extract`, `search`, `fetch`, or `rank`).
+requested pipeline stage (`extract`, `search`, `fetch`, `rank`, `finalize`, or `all`).
 Inputs: Command-line arguments (`transcript`, `--root`, `--project`, `--stage`, etc.).
 Outputs: Process exit code (`0` on success, non-zero on errors) and summary text.
 """

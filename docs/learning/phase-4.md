@@ -52,7 +52,7 @@ flowchart TD
 2. **Dark underwater images falsely merge under `phash`:** Tightening `phash_max_distance=6` and requiring `dhash <= 8` stops unrelated low-contrast images from collapsing into one cluster.
 3. **Permanent deletion forces expensive re-downloads when tuning thresholds:** Moving non-duplicate rejected files to `.rejected/{t_id}/` instead of deleting keeps `{t_id}/` clean for Phase 5's consistency check while allowing `--stage rank` reruns to restore archived candidates.
 4. **Non-commercial (`CC BY-NC`) or unknown web assets sneak in as "free":** `normalize_license()` preserves exact clauses (`cc_by_nc_4.0`), defaults everything unverified to `"unknown"`, and `license_bonus()` gives `0.0` bonus to `_nc` and `unknown` tags.
-5. **Six Markdown articles crowd out video B-roll inside `max_assets_per_segment=6`:** `_select_top_assets()` caps articles at `max_articles_per_segment=2` while good visual assets remain, backfilling extra articles only if fewer visuals exist.
+5. **Six Markdown articles crowd out video B-roll inside `max_assets_per_segment=6`:** `_select_top_assets()` caps articles at `max_articles_per_segment=2` while good visual assets remain, backfilling extra articles only if fewer visuals exist **and** the article meets `max(min_relevance_score, 0.5)` so weak off-topic articles cannot dilute a segment.
 
 ---
 
