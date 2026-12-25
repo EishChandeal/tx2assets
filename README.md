@@ -2,7 +2,7 @@
 
 Turn video transcripts into structured asset manifests and per-segment media folders.
 
-> **Status:** Phase 5 complete (Extraction, Search, Fetching, Ranking, Final Evidence, README & Validation); Phases 6 to 7 pending.
+> **Status:** Phase 6 complete (Full Pipeline Orchestration CLI); Phase 7 pending.
 
 ---
 
@@ -16,7 +16,7 @@ Turn video transcripts into structured asset manifests and per-segment media fol
 tx2assets/
 ├── .github/workflows/ci.yml      # GitHub Actions (Python 3.11 & 3.12 lint + offline tests)
 ├── config/config.example.yaml    # Sample YAML configuration
-├── docs/learning/                # Guided walkthroughs (phase-2.md to phase-5.md)
+├── docs/learning/                # Guided walkthroughs (phase-2.md to phase-6.md)
 ├── fixtures/
 │   ├── golden/short.expected.json
 │   └── transcripts/              # Sample transcripts (short, medium, long)
@@ -31,8 +31,9 @@ tx2assets/
 │   ├── prompts.py                # System prompt + delimited user prompt builder
 │   ├── extract.py                # Segmented batch extraction & manifest writer
 │   ├── query_builder.py          # Deterministic entity & visual-intent query builder
+│   ├── pipeline.py               # Phase 6 multi-stage orchestrator (preflight, reset, resume)
 │   ├── logging_setup.py          # Console + rotating file logger
-│   ├── cli.py                    # argparse CLI entrypoint (extract/search/fetch/rank/finalize)
+│   ├── cli.py                    # argparse CLI entrypoint (extract/search/fetch/rank/finalize/all)
 │   ├── llm/
 │   │   ├── base.py               # LLMClient protocol, extraction schemas, errors
 │   │   ├── gemini.py             # Google Gemini client (google-genai) with retries
@@ -181,6 +182,12 @@ python run.py --stage rank --root ./projects --project demo
 
 # Phase 5 finalize stage (writes full evidence.md tables, project README.md, and validates consistency)
 python run.py --stage finalize --root ./projects --project demo
+
+# Phase 6 full orchestrated pipeline (single command end-to-end)
+python run.py fixtures/transcripts/short.txt --stage all --root ./projects --project demo
+
+# Resume an existing project from fetch through finalize
+python run.py --stage all --from-stage fetch --until-stage finalize --root ./projects --project demo
 ```
 
 | Option | Description |
@@ -189,7 +196,10 @@ python run.py --stage finalize --root ./projects --project demo
 | `--root PATH` | Override `root_dir` from configuration |
 | `--project NAME` | Override `project_name` from configuration |
 | `--config PATH` | Path to YAML configuration file (defaults to `config/config.yaml` if present) |
-| `--stage {extract,search,fetch,rank,finalize}` | Pipeline stage to execute (default: `extract`) |
+| `--stage {extract,search,fetch,rank,finalize,all}` | Pipeline stage to execute, or `all` for full orchestration (default: `extract`) |
+| `--from-stage {extract,search,fetch,rank,finalize}` | Start stage when running `--stage all` |
+| `--until-stage {extract,search,fetch,rank,finalize}` | Stop stage (inclusive) when running `--stage all` |
+| `--force` | Allow `--stage all` to reset stale outputs and overwrite an existing populated manifest |
 | `--segmentation {paragraph,sentence}` | Override segmentation mode |
 | `--no-cache` | Bypass cached search responses during `--stage search` |
 | `--retry-failed` | Retry previously unscraped URLs during `--stage fetch` |
@@ -263,4 +273,5 @@ pytest -m live
 - **Phase 3 — Fetching & Downloading:** Complete (URL classifier, `robots.txt` + domain throttling, atomic `.tmp` writes, streaming `httpx` image/media validation with magic bytes, isolated `yt-dlp` + NASA Asset API downloader, `trafilatura` Markdown extractor, per-item checkpointing, `unscraped` failure classification, and `--stage fetch`). See [docs/learning/phase-3.md](docs/learning/phase-3.md) for a guided walkthrough.
 - **Phase 4 — Ranking, Dedupe & License Tagging:** Complete (SHA-256 + dual `phash`/`dhash` deduplication, 3-tier license normalization, batched Gemini + heuristic relevance scoring, `AssetRole` assignment, visual-first capping, `.rejected/` archiving for idempotent reruns, and `--stage rank`). See [docs/learning/phase-4.md](docs/learning/phase-4.md) for a guided walkthrough.
 - **Phase 5 — Final Evidence, Project README & Consistency Validation:** Complete (escaped per-segment `evidence.md` tables with collapsible unfetched search candidates, deterministic project `README.md`, streaming `hashlib.file_digest` read-only validator, `--stage finalize`, and `--strict`). See [docs/learning/phase-5.md](docs/learning/phase-5.md) for a guided walkthrough.
-- **Phases 6–7:** Pending (full orchestration CLI and real-world hardening).
+- **Phase 6 — Full Pipeline Orchestration CLI:** Complete (`pipeline.py` orchestrator, upfront preflight checks, single-init provider reuse, overwrite guard + `--force` stale reset, read-only `--dry-run` planning, `KeyboardInterrupt` resume hints, `--stage all`, `--from-stage`, and `--until-stage`). See [docs/learning/phase-6.md](docs/learning/phase-6.md) for a guided walkthrough.
+- **Phase 7:** Pending (real-world hardening).
