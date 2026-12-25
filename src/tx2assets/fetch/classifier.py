@@ -56,6 +56,20 @@ _FORUM_HOSTS: frozenset[str] = frozenset(
         "www.linkedin.com",
     }
 )
+# Watermarked commercial stock-preview sites pollute visual/article slots.
+_WATERMARKED_STOCK_HOSTS: frozenset[str] = frozenset(
+    {
+        "dreamstime.com",
+        "shutterstock.com",
+        "gettyimages.com",
+        "istockphoto.com",
+        "alamy.com",
+        "123rf.com",
+        "depositphotos.com",
+        "vecteezy.com",
+        "stock.adobe.com",
+    }
+)
 _IMAGE_EXTENSIONS: frozenset[str] = frozenset(
     {".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".tif", ".tiff"}
 )
@@ -128,6 +142,14 @@ def classify_url(
             kind=DownloadKind.UNSUPPORTED,
             asset_type=AssetType.OTHER,
             reason=f"blocked_extension:{ext}",
+        )
+
+    if _host_matches(host, _WATERMARKED_STOCK_HOSTS):
+        return ClassifiedURL(
+            url=cleaned,
+            kind=DownloadKind.UNSUPPORTED,
+            asset_type=AssetType.OTHER,
+            reason=f"blocked_stock_domain:{host}",
         )
 
     # Override web-search hints (e.g. Tavily marking YouTube URLs as article).

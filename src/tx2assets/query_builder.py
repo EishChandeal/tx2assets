@@ -14,6 +14,14 @@ from tx2assets.schema import Segment
 
 _PUNCT_SPACE_RE = re.compile(r"[^\w\s]+")
 _WHITESPACE_RE = re.compile(r"\s+")
+# Bare clock times (e.g. "1:06 p.m.", "14:30", "noon") pollute web search with "time now" hits.
+_CLOCK_TIME_ONLY_RE = re.compile(
+    r"^(?:(?:around|about|at|by)\s+)?"
+    r"(?:\d{1,2}(?::\d{2})?(?::\d{2})?\s*(?:a\.?\s*m\.?|p\.?\s*m\.?|hrs?|hours?)"
+    r"|\d{1,2}:\d{2}(?::\d{2})?"
+    r"|noon|midnight)$",
+    re.IGNORECASE,
+)
 # Small glue words ignored only when checking whether two queries say the same thing.
 _STOPWORDS: frozenset[str] = frozenset(
     {"a", "an", "and", "at", "for", "from", "in", "of", "on", "the", "to", "with"}
@@ -23,6 +31,12 @@ _STOPWORDS: frozenset[str] = frozenset(
 def _clean_phrase(text: str) -> str:
     """Collapse internal whitespace and strip outer whitespace."""
     return _WHITESPACE_RE.sub(" ", text).strip()
+
+
+def _is_clock_time_only(text: str) -> bool:
+    """Return True for standalone clock-time strings with no calendar date or year."""
+    cleaned = _clean_phrase(text)
+    return bool(cleaned and _CLOCK_TIME_ONLY_RE.fullmatch(cleaned))
 
 
 def _dedupe_preserving_order(items: list[str]) -> list[str]:
@@ -117,7 +131,7 @@ def build_queries_for_segment(
     events = _dedupe_preserving_order(ent.events)
     places = _dedupe_preserving_order(ent.places)
     concepts = _dedupe_preserving_order(ent.concepts)
-    dates = _dedupe_preserving_order(ent.dates)
+    dates = [d for d in _dedupe_preserving_order(ent.dates) if not _is_clock_time_only(d)]
     intents = _dedupe_preserving_order(segment.visual_intent)
 
     # Primary subjects carry the strongest visual/search anchor for the segment.

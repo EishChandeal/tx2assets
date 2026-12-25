@@ -82,3 +82,24 @@ def test_domain_rate_limiter_spaces_requests_to_same_host() -> None:
     limiter.wait("https://other.org/c.jpg")
 
     assert sleeps == [pytest.approx(1.0)]
+
+
+def test_classify_url_blocks_watermarked_stock_domains() -> None:
+    from tx2assets.fetch.classifier import DownloadKind, classify_url
+    from tx2assets.schema import AssetType
+
+    for url in (
+        "https://www.dreamstime.com/stock-photo-trieste-image123",
+        "https://www.shutterstock.com/image-photo/ocean-123.jpg",
+        "https://media.gettyimages.com/photos/submarine",
+    ):
+        res = classify_url(url, source_type_hint=AssetType.IMAGE)
+        assert res.kind is DownloadKind.UNSUPPORTED
+        assert res.reason.startswith("blocked_stock_domain:")
+
+    # Open archives remain unaffected.
+    ok = classify_url(
+        "https://commons.wikimedia.org/wiki/File:Trieste.jpg",
+        source_type_hint=AssetType.IMAGE,
+    )
+    assert ok.kind is DownloadKind.IMAGE
