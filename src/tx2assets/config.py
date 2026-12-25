@@ -359,6 +359,11 @@ class AppConfig(BaseModel):
         return self.project_dir / ".rejected"
 
     @property
+    def readme_path(self) -> Path:
+        """Project-level summary README written by Phase 5."""
+        return self.project_dir / "README.md"
+
+    @property
     def resolved_search_cache_dir(self) -> Path:
         """Directory holding shared query-hash search cache entries."""
         if self.search_cache_dir is not None:

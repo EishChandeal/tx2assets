@@ -17,6 +17,7 @@ from tx2assets import __version__
 from tx2assets.config import AppConfig, ConfigError, load_config
 from tx2assets.extract import ExtractionError, ExtractionResult, run_extraction
 from tx2assets.fetch import FetchStageError, FetchStageResult, run_fetch
+from tx2assets.finalize import FinalizeStageError, FinalizeStageResult, run_finalize
 from tx2assets.llm import GeminiClient, LLMAuthError, LLMClient
 from tx2assets.logging_setup import setup_logging
 from tx2assets.rank import (
@@ -70,7 +71,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--stage",
-        choices=("extract", "search", "fetch", "rank"),
+        choices=("extract", "search", "fetch", "rank", "finalize"),
         default="extract",
         help="Pipeline stage to execute (default: extract).",
     )
@@ -94,6 +95,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--no-llm",
         action="store_true",
         help="Use deterministic heuristic scoring instead of Gemini during --stage rank.",
+    )
+    parser.add_argument(
+        "--strict",
+        action="store_true",
+        help="Treat validation warnings as errors during --stage finalize.",
     )
     parser.add_argument(
         "--verbose",
@@ -160,88 +166,6 @@ def _format_summary(result: ExtractionResult, *, dry_run: bool) -> str:
     return "\n".join(lines)
 
 
-def _format_rank_summary(result: RankStageResult, *, dry_run: bool) -> str:
-    """Format the CLI Phase 4 rank summary block."""
-    lines = [
-        "Rank summary (dry-run):" if dry_run else "Rank summary:",
-        f"  Segments total     : {result.total_segments}",
-        f"  Ranked segments    : {result.ranked_segments}",
-        f"  Skipped            : {result.skipped_segments}",
-    ]
-    if dry_run:
-        lines.append(f"  Estimated LLM calls: {result.estimated_llm_calls}")
-    else:
-        lines.extend(
-            [
-                f"  Kept assets        : {result.kept_assets}",
-                f"  Rejected           : {result.rejected_total}",
-            ]
-        )
-        if result.rejected_by_reason:
-            reasons = ", ".join(f"{k}={v}" for k, v in sorted(result.rejected_by_reason.items()))
-            lines.append(f"  Rejection reasons  : {reasons}")
-        if result.licenses_by_tag:
-            licenses = ", ".join(f"{k}={v}" for k, v in sorted(result.licenses_by_tag.items()))
-            lines.append(f"  Licenses           : {licenses}")
-    lines.append(f"  Manifest           : {result.manifest_path}")
-    return "\n".join(lines)
-
-
-def _format_fetch_summary(result: FetchStageResult, *, dry_run: bool) -> str:
-    """Format the CLI Phase 3 fetch summary block."""
-    lines = [
-        "Fetch summary (dry-run):" if dry_run else "Fetch summary:",
-        f"  Segments total     : {result.total_segments}",
-        f"  Active segments    : {result.fetched_segments}",
-        f"  Skipped            : {result.skipped_segments}",
-    ]
-    if dry_run:
-        lines.append(f"  Planned downloads  : {result.estimated_candidates}")
-    else:
-        lines.extend(
-            [
-                f"  Downloaded         : {result.downloaded_count}",
-                f"  Resumed (existing) : {result.resumed_skipped_count}",
-                f"  Unscraped          : {result.unscraped_count}",
-            ]
-        )
-        if result.downloaded_by_type:
-            breakdown = ", ".join(f"{k}={v}" for k, v in sorted(result.downloaded_by_type.items()))
-            lines.append(f"  By type            : {breakdown}")
-        if result.unscraped_by_reason:
-            reasons = ", ".join(f"{k}={v}" for k, v in sorted(result.unscraped_by_reason.items()))
-            lines.append(f"  Failure reasons    : {reasons}")
-    lines.append(f"  Manifest           : {result.manifest_path}")
-    return "\n".join(lines)
-
-
-def _format_rank_summary(result: RankStageResult, *, dry_run: bool) -> str:
-    """Format the CLI Phase 4 rank summary block."""
-    lines = [
-        "Rank summary (dry-run):" if dry_run else "Rank summary:",
-        f"  Segments total     : {result.total_segments}",
-        f"  Ranked segments    : {result.ranked_segments}",
-        f"  Skipped            : {result.skipped_segments}",
-    ]
-    if dry_run:
-        lines.append(f"  Estimated LLM calls: {result.estimated_llm_calls}")
-    else:
-        lines.extend(
-            [
-                f"  Kept assets        : {result.kept_assets}",
-                f"  Rejected           : {result.rejected_total}",
-            ]
-        )
-        if result.rejected_by_reason:
-            reasons = ", ".join(f"{k}={v}" for k, v in sorted(result.rejected_by_reason.items()))
-            lines.append(f"  Rejection reasons  : {reasons}")
-        if result.licenses_by_tag:
-            licenses = ", ".join(f"{k}={v}" for k, v in sorted(result.licenses_by_tag.items()))
-            lines.append(f"  Licenses           : {licenses}")
-    lines.append(f"  Manifest           : {result.manifest_path}")
-    return "\n".join(lines)
-
-
 def _format_search_summary(result: SearchStageResult, *, dry_run: bool) -> str:
     """Format the CLI Phase 2 search summary block."""
     lines = [
@@ -267,33 +191,6 @@ def _format_search_summary(result: SearchStageResult, *, dry_run: bool) -> str:
     return "\n".join(lines)
 
 
-def _format_rank_summary(result: RankStageResult, *, dry_run: bool) -> str:
-    """Format the CLI Phase 4 rank summary block."""
-    lines = [
-        "Rank summary (dry-run):" if dry_run else "Rank summary:",
-        f"  Segments total     : {result.total_segments}",
-        f"  Ranked segments    : {result.ranked_segments}",
-        f"  Skipped            : {result.skipped_segments}",
-    ]
-    if dry_run:
-        lines.append(f"  Estimated LLM calls: {result.estimated_llm_calls}")
-    else:
-        lines.extend(
-            [
-                f"  Kept assets        : {result.kept_assets}",
-                f"  Rejected           : {result.rejected_total}",
-            ]
-        )
-        if result.rejected_by_reason:
-            reasons = ", ".join(f"{k}={v}" for k, v in sorted(result.rejected_by_reason.items()))
-            lines.append(f"  Rejection reasons  : {reasons}")
-        if result.licenses_by_tag:
-            licenses = ", ".join(f"{k}={v}" for k, v in sorted(result.licenses_by_tag.items()))
-            lines.append(f"  Licenses           : {licenses}")
-    lines.append(f"  Manifest           : {result.manifest_path}")
-    return "\n".join(lines)
-
-
 def _format_fetch_summary(result: FetchStageResult, *, dry_run: bool) -> str:
     """Format the CLI Phase 3 fetch summary block."""
     lines = [
@@ -345,6 +242,31 @@ def _format_rank_summary(result: RankStageResult, *, dry_run: bool) -> str:
         if result.licenses_by_tag:
             licenses = ", ".join(f"{k}={v}" for k, v in sorted(result.licenses_by_tag.items()))
             lines.append(f"  Licenses           : {licenses}")
+    lines.append(f"  Manifest           : {result.manifest_path}")
+    return "\n".join(lines)
+
+
+def _format_finalize_summary(result: FinalizeStageResult, *, verbose: bool = False) -> str:
+    """Format the CLI Phase 5 finalize and validation summary block."""
+    report = result.report
+    lines = [
+        "Finalize summary (dry-run):" if result.dry_run else "Finalize summary:",
+        f"  Segments checked   : {report.checked_segments}",
+        f"  Files checked      : {report.checked_files}",
+        f"  Evidence files     : {len(result.evidence_paths)}",
+        f"  Project README     : {result.readme_path}",
+        f"  Errors             : {len(report.errors)}",
+        f"  Warnings           : {len(report.warnings)}",
+    ]
+    if report.issues:
+        limit = len(report.issues) if verbose else 10
+        lines.append("  Issues:")
+        for issue in report.issues[:limit]:
+            scope = f"[{issue.segment_id}] " if issue.segment_id else ""
+            lines.append(f"    - {issue.severity.value}: {issue.code} {scope}{issue.message}")
+        remaining = len(report.issues) - limit
+        if remaining > 0:
+            lines.append(f"    ... and {remaining} more (use -v to show all)")
     lines.append(f"  Manifest           : {result.manifest_path}")
     return "\n".join(lines)
 
@@ -505,6 +427,32 @@ def _run_rank_stage(args: argparse.Namespace, config: AppConfig) -> int:
     return 0
 
 
+def _run_finalize_stage(args: argparse.Namespace, config: AppConfig) -> int:
+    logs_dir = None if args.dry_run else config.logs_dir
+    logger = setup_logging(logs_dir=logs_dir, verbose=args.verbose)
+    manifest_path = config.project_dir / "manifest.json"
+    logger.debug(
+        "Running stage=%s manifest=%s strict=%s dry_run=%s",
+        args.stage,
+        manifest_path,
+        args.strict,
+        args.dry_run,
+    )
+
+    try:
+        result = run_finalize(manifest_path, config, dry_run=args.dry_run)
+    except FinalizeStageError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+
+    print(_format_finalize_summary(result, verbose=args.verbose))
+    if result.report.errors:
+        return 1
+    if args.strict and result.report.warnings:
+        return 1
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the tx2assets CLI."""
     parser = build_parser()
@@ -527,6 +475,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _run_fetch_stage(args, config)
     if args.stage == "rank":
         return _run_rank_stage(args, config)
+    if args.stage == "finalize":
+        return _run_finalize_stage(args, config)
     return _run_extract_stage(args, config)
 
 
