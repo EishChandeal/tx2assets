@@ -8,8 +8,6 @@ Outputs: Path to the written `evidence.md` file, or `None` for skipped segments.
 
 from __future__ import annotations
 
-import os
-import tempfile
 from pathlib import Path
 
 from tx2assets.schema import Segment
@@ -49,25 +47,7 @@ def write_segment_evidence_urls(
     lines.extend(f"- {url}" for url in urls)
     payload = "\n".join(lines).rstrip() + "\n"
 
-    # Write atomically so crashes never leave a half-written evidence.md file.
-    tmp_path: Path | None = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            mode="w",
-            encoding="utf-8",
-            dir=target_dir,
-            prefix=".evidence.md.",
-            suffix=".tmp",
-            delete=False,
-        ) as tmp_file:
-            tmp_path = Path(tmp_file.name)
-            tmp_file.write(payload)
-            tmp_file.flush()
-            os.fsync(tmp_file.fileno())
-        os.replace(tmp_path, target_path)
-    except Exception:
-        if tmp_path is not None and tmp_path.exists():
-            tmp_path.unlink(missing_ok=True)
-        raise
+    from tx2assets.fetch.atomic import write_text_atomically
 
+    write_text_atomically(target_path, payload)
     return target_path

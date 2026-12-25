@@ -11,8 +11,6 @@ Outputs: Updated `manifest.json`, `{project_dir}/search_results.json`, segment
 from __future__ import annotations
 
 import logging
-import os
-import tempfile
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -75,29 +73,11 @@ class ProjectSearchResults(BaseModel):
 
     def save(self, path: str | Path) -> Path:
         """Atomically serialize and write search_results.json to disk."""
-        target = Path(path)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        payload = self.model_dump_json(indent=2) + "\n"
+        from tx2assets.fetch.atomic import write_text_atomically
 
-        tmp_path: Path | None = None
-        try:
-            with tempfile.NamedTemporaryFile(
-                mode="w",
-                encoding="utf-8",
-                dir=target.parent,
-                prefix=f".{target.name}.",
-                suffix=".tmp",
-                delete=False,
-            ) as tmp_file:
-                tmp_path = Path(tmp_file.name)
-                tmp_file.write(payload)
-                tmp_file.flush()
-                os.fsync(tmp_file.fileno())
-            os.replace(tmp_path, target)
-        except Exception:
-            if tmp_path is not None and tmp_path.exists():
-                tmp_path.unlink(missing_ok=True)
-            raise
+        target = Path(path)
+        payload = self.model_dump_json(indent=2) + "\n"
+        write_text_atomically(target, payload)
         return target
 
     @classmethod

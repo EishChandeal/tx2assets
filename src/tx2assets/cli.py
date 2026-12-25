@@ -607,17 +607,21 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         return 1
 
-    if args.stage == "all":
-        return _run_pipeline_stage(args, config)
-    if args.stage == "search":
-        return _run_search_stage(args, config)
-    if args.stage == "fetch":
-        return _run_fetch_stage(args, config)
-    if args.stage == "rank":
-        return _run_rank_stage(args, config)
-    if args.stage == "finalize":
-        return _run_finalize_stage(args, config)
-    return _run_extract_stage(args, config)
+    try:
+        if args.stage == "all":
+            return _run_pipeline_stage(args, config)
+        if args.stage == "search":
+            return _run_search_stage(args, config)
+        if args.stage == "fetch":
+            return _run_fetch_stage(args, config)
+        if args.stage == "rank":
+            return _run_rank_stage(args, config)
+        if args.stage == "finalize":
+            return _run_finalize_stage(args, config)
+        return _run_extract_stage(args, config)
+    except KeyboardInterrupt:
+        print(f"\nInterrupted during stage '{args.stage}'.", file=sys.stderr)
+        return 130
 
 
 if __name__ == "__main__":

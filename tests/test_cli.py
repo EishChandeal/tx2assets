@@ -603,3 +603,15 @@ def test_cli_stage_all_dry_run_flag_guards_and_interrupt(
     err = capsys.readouterr().err
     assert "stage 'fetch'" in err
     assert "--from-stage fetch" in err
+
+
+def test_cli_single_stage_keyboard_interrupt_returns_130(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def _raise_interrupt(*args, **kwargs):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr("tx2assets.cli.run_finalize", _raise_interrupt)
+    code = main(["--stage", "finalize", "--root", str(tmp_path), "--project", "int_single"])
+    assert code == 130
+    assert "Interrupted during stage 'finalize'." in capsys.readouterr().err
